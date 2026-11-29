@@ -1050,7 +1050,6 @@
       return s;
     });
     function setStep(i, cls, mark){ stepEls[i].className = 'lp-step ' + cls; stepEls[i].querySelector('b').textContent = mark; }
-    function setProg(done, total){ progTxt.textContent = 'Generating ' + Math.min(done + 1, total) + ' of ' + total + '…'; bar.style.width = Math.round(done / total * 100) + '%'; }
 
     // 1) Buy the bundle (charges once, grants one free credit per component).
     progTxt.textContent = 'Purchasing the Lender Pack…';
@@ -1070,19 +1069,32 @@
       if (res.d.wallet) NF.syncWallet(res.d.wallet);
       logLedger('Lender Pack · ' + acts.length + ' documents', -(res.d.charged || p.now));
       render(); // refresh balance (renderLenderPack early-returns while running)
-      // 2) Generate each component in order under the credit.
-      var ok = 0, failed = [];
-      var chain = Promise.resolve();
-      acts.forEach(function(a, i){
-        chain = chain.then(function(){
-          setStep(i, 'now', '⟳'); setProg(i, acts.length);
-          return requestComponent(a).then(function(rr){
-            if (rr.ok){ ok++; setStep(i, 'ok', '✓'); }
-            else { failed.push({ a: a, msg: rr.message }); setStep(i, 'err', '✗'); }
-          });
+      // 2) Generate the components under the prepaid credit. A few run in
+      // parallel (bounded concurrency) so the full pack is demo-fast — WITHOUT
+      // changing any document's prompt, schema, effort or token budget: each is
+      // generated exactly as it is on its own, only the wall-clock improves.
+      // Each component still consumes its own credit and is refunded on failure.
+      var ok = 0, failed = [], done = 0, next = 0;
+      var CONC = Math.min(3, acts.length); // cap concurrent deep generations (provider-friendly)
+      progTxt.textContent = 'Generating ' + acts.length + ' documents…';
+      function runOne(i){
+        setStep(i, 'now', '⟳');
+        return requestComponent(acts[i]).then(function(rr){
+          done++;
+          if (rr.ok){ ok++; setStep(i, 'ok', '✓'); }
+          else { failed.push({ a: acts[i], msg: rr.message }); setStep(i, 'err', '✗'); }
+          progTxt.textContent = done + ' of ' + acts.length + ' generated…';
+          bar.style.width = Math.round(done / acts.length * 100) + '%';
         });
-      });
-      return chain.then(function(){
+      }
+      function worker(){
+        if (next >= acts.length) return Promise.resolve();
+        var i = next++;
+        return runOne(i).then(worker);
+      }
+      var pool = [];
+      for (var wkr = 0; wkr < CONC; wkr++) pool.push(worker());
+      return Promise.all(pool).then(function(){
         bar.style.width = '100%';
         lpackRunning = false;
         card.classList.remove('running'); card.disabled = false;
