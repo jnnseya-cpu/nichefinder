@@ -1,8 +1,9 @@
 /* Niche Finder — Support concierge widget.
    Precision-first support chat: direct answer → actionable step, no filler.
-   A built-in help assistant (not a metered AI feature) — free to use. Escalates
-   to a human by writing a structured case to nf_support_cases, which the Super
-   Admin OS (Platform Ops → Support) reads. */
+   Costs 1 ACU per message (the one action welcome ACUs may fund). Escalates to
+   a human by writing a structured case to nf_support_cases, which the Super
+   Admin OS (Platform Ops → Support) reads. Degrades gracefully when the wallet
+   module is absent: messages are free. */
 (function () {
   'use strict';
 
@@ -11,8 +12,8 @@
       a: 'ACU packages: Starter £5 = 500 · Builder £10 = 1,100 · Founder £20 = 2,400 · Investor £50 = 6,500. £1 = 100 ACU.',
       s: 'Open any "Buy ACU" button to top up — the package credits instantly in this prototype.' },
     { rx: /welcome|free (acu|credit)|read.?only/i,
-      a: 'There are no free or welcome credits. Every account pays as it goes — you top up ACU and spend them on the actions you choose.',
-      s: 'Everything that calls the AI — the Quick Preview, searches, unlocks, documents and exports — uses paid ACUs from a top-up package.' },
+      a: 'New accounts get 100 free welcome ACUs. They are read-only: previewing and browsing only — plus this support chat.',
+      s: 'Generation, unlocks, and exports always use paid ACUs from a top-up package.' },
     { rx: /score|scoring|prs|pss|\bcs\b|traffic|verdict|go\b/i,
       a: 'Every niche gets a deterministic 0–10 score: Market Readiness (PRS) 35% + Competitive Gap (CS) 30% + Prospect of Success (PSS) 35%. Green 8–10, amber 5–7, red 0–4.',
       s: 'Decision labels: STRONG GO ≥ 7.5 · CONDITIONAL GO 6.0–7.4 · NO GO < 6.0.' },
@@ -41,7 +42,7 @@
       a: 'Consumed ACUs are non-refundable once generation starts, except when a platform fault produces no output — those are refunded in full.',
       s: 'If a generation failed, tell me "escalate" and I\'ll open a case for the team with your ledger attached.' },
     { rx: /wallet|balance|ledger/i,
-      a: 'Your wallet shows your paid ACU balance; every movement is recorded in the ledger on the Command Center.',
+      a: 'Your wallet shows paid + free ACUs; every movement is recorded in the ledger on the Command Center.',
       s: 'Open dashboard.html → Wallet tile, or hover the ACU pill in any header for the paid/free split.' }
   ];
 
@@ -139,9 +140,10 @@
     var input = panel.querySelector('[data-in]');
     var q = input.value.trim();
     if (!q) return;
-    // The help concierge is a built-in assistant, free to use — it does not
-    // consume ACU (there are no free credits to charge it against, and charging
-    // for help would be hostile). AI generation is what costs ACU, not asking.
+    if (window.NF && NF.chargeSupport && !NF.chargeSupport('Support chat')) {
+      bubble('Your ACU balance is empty — support chat costs 1 ACU per message. Top up from any "Buy ACU" button and I\'m here.', 'bot');
+      return;
+    }
     bubble(q, 'user');
     input.value = '';
     setTimeout(function () { answer(q); }, 350);
@@ -154,7 +156,7 @@
     panel.style.display = 'flex';
     fab.style.display = 'none';
     if (!log.children.length) {
-      bubble('Hi — ask me anything about pricing, scoring, unlocks, or documents. This help chat is free to use. What do you need?', 'bot');
+      bubble('Hi — ask me anything about pricing, scoring, unlocks, or documents. Each message costs 1 ACU, covered by your welcome credits. What do you need?', 'bot');
       note('SAY "HUMAN" ANY TIME TO REACH THE TEAM');
     }
     panel.querySelector('[data-in]').focus();

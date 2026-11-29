@@ -78,7 +78,7 @@ check('settlement credits 1,100 ACU', res.status === 200 && body.credited === 11
 
 res = await fetch(`${BASE}/v1/wallet?user=${USER}`);
 body = await res.json();
-check('wallet shows 1,100 paid after settlement, no free credits', body.paid === 1100 && body.free === 0, JSON.stringify(body));
+check('wallet shows 1,100 paid after settlement', body.paid === 1100 && body.free === 100, JSON.stringify(body));
 
 console.log('— step 3: Stripe retries the webhook (network flake) —');
 res = await fetch(`${BASE}/v1/payments/stripe-webhook`, {

@@ -22,19 +22,19 @@ const GUEST = 'op_guest1234567890';
 const ACCT = 'op_acct1234567890';
 
 console.log('— setup —');
-credit({ user: GUEST, packageId: 'starter_5' }); // guest buys 500 ACU
+credit({ user: GUEST, packageId: 'starter_5' }); // guest buys 500 ACU (also mints its welcome pool)
 const g0 = getWallet(GUEST);
-check('guest starts 500 paid + 0 free (no welcome credits)', g0.paid === 500 && g0.free === 0, JSON.stringify(g0));
+check('guest starts 500 paid + 100 free', g0.paid === 500 && g0.free === 100, JSON.stringify(g0));
 const a0 = getWallet(ACCT);
-check('account starts 0 paid + 0 free (no welcome credits)', a0.paid === 0 && a0.free === 0, JSON.stringify(a0));
+check('account starts 0 paid + 100 free', a0.paid === 0 && a0.free === 100, JSON.stringify(a0));
 
 console.log('— migrate —');
 const r1 = migratePaid({ from: GUEST, to: ACCT });
 check('reports 500 moved', r1.moved === 500, JSON.stringify(r1));
 check('account now holds 500 paid', r1.wallet.paid === 500);
-check('account free balance unchanged (0, no welcome)', r1.wallet.free === 0, JSON.stringify(r1.wallet));
+check('account keeps its OWN welcome free (not doubled)', r1.wallet.free === 100, JSON.stringify(r1.wallet));
 check('guest paid is zeroed', peekWallet(GUEST).paid === 0);
-check('guest free balance untouched (per-identity)', peekWallet(GUEST).free === 0);
+check('guest welcome free untouched (per-identity)', peekWallet(GUEST).free === 100);
 
 console.log('— idempotency & guards —');
 const r2 = migratePaid({ from: GUEST, to: ACCT });

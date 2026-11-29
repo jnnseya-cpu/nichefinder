@@ -349,7 +349,7 @@
 <script>
 (function(){
   function get(key, fallback){ try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; } }
-  // shared wallet from nf-wallet.js — paid (spendable) ACU; no free/welcome credits
+  // shared wallet from nf-wallet.js — dual balance: paid (spendable) + free welcome (read-only)
   function ago(ts){
     var s = (Date.now() - ts) / 1000;
     if (s < 90) return 'just now';
@@ -573,7 +573,7 @@
   // Plans & allowances (spec §11.3): five tiers, conformed to the canonical
   // ACU economy. Selection persists; billing wires up at production launch.
   var PLANS = [
-    { id: 'free',    name: 'Free',         price: '£0',    acu: 'Pay as you go',   d: 'Browse the platform · top up to build' },
+    { id: 'free',    name: 'Free',         price: '£0',    acu: '100 welcome ACU',   d: 'One-time · read-only · browse & preview' },
     { id: 'starter', name: 'Starter',      price: '£19/mo', acu: '200 ACU / month',  d: 'Rollover · unlock + validation focus' },
     { id: 'pro',     name: 'Professional', price: '£49/mo', acu: '600 ACU / month',  d: 'Rollover · all documents · priority generation' },
     { id: 'growth',  name: 'Growth',       price: '£99/mo', acu: '1,500 ACU / month', d: 'Bulk generation · API access · 3 team seats' },

@@ -12,8 +12,8 @@
    external authority citations (CBI_LINK / WB_LINK) appear per article.
 
    FACTS ARE CANONICAL. Every number here is the real one from
-   shared/nf-economy.js (£1 = 100 ACU; no free/welcome credits — every AI
-   action is paid, Quick Preview included; niche search 125 ACU; unlock
+   shared/nf-economy.js (£1 = 100 ACU; 100 one-time welcome ACU that funds
+   browsing + Quick Preview, not full generation; niche search 125 ACU; unlock
    150; validation 250; forecast 250; P&L 220; Excel model 350; risk heatmap
    250; business plan 500; pitch deck 500 / premium 650 / elite 850; full
    investor package 1500; growth tools 25–120; support 1/msg; ≤£10k = bracket 1,
@@ -80,9 +80,9 @@
           ['One box, one country, one number', 'Type your idea and your country into the free niche score on the homepage. In seconds you get a scored preview across the three pillars that decide whether a venture lives: market readiness, competitive gap, and prospect of success — each rated, with a plain verdict on top.'],
           ['', 'Country is not optional, because a business that thrives in London can fail in Lagos and vice-versa. The score reads the market you actually operate in, not a global average.'],
           ['What the number actually means', 'This free preview is a pure, deterministic score: the same idea and country always produce the same number, so it is stable and shareable. The paid platform then scores against the same published three-pillar rubric, grounded in real country data — a measurement you can defend, not a mood.'],
-          ['From preview to full breakdown', 'Like what you see? Open the search canvas and run a Quick Preview (20 ACU) for a richer single-niche teaser. When you are ready for the full country-grounded analysis with competitors, demand evidence and numbers, a complete search is 125 ACU (about £1.25). WB_LINK data shows small, focused entrants out-last funded generalists — so a cheap, rigorous start is the advantage, not a compromise.'],
+          ['From free preview to full breakdown', 'Like what you see? Open the search canvas and run a Quick Preview on your 100 welcome credits — still free, no card — for a richer single-niche teaser. When you are ready for the full country-grounded analysis with competitors, demand evidence and numbers, a complete search is 125 ACU (about £1.25). WB_LINK data shows small, focused entrants out-last funded generalists — so a cheap, rigorous start is the advantage, not a compromise.'],
           ['Why this beats a brainstorm', 'A brainstorm hands you ten ideas and no way to choose between them. A score hands you a ranked decision. One produces motion; the other produces progress.']],
-      faq: [['Is the business idea score really free?', 'Yes. The homepage niche score is free, needs no signup and no card — it is a quick directional read. Everything inside the platform (the Quick Preview, searches, documents and exports) is paid: you top up ACU and spend them on the actions you choose.'],
+      faq: [['Is the business idea score really free?', 'Yes. The homepage niche score is free, needs no signup and no card. Every new account also gets 100 one-time welcome credits that cover browsing and a Quick Preview in the Search Canvas at no cost.'],
             ['How is this different from a “business idea quiz”?', 'A quiz scores your answers. Niche Finder scores your market — it grounds the result in real demand and competition data for the specific country you choose, using a fixed scoring formula, so two people scoring the same idea in the same country get the same number.'],
             ['Will it ever tell me an idea is bad?', 'Yes, and that is the point. The engine returns NO GO when the evidence is weak. A scorer that flatters every idea is worthless; one that can say no is how you avoid building the wrong thing.']] },
 
@@ -99,7 +99,7 @@
           ['Six starting points, one canvas', 'The canvas meets you where you are: from “I have no idea yet” to “validate the specific idea I already have.” Each path feeds the same engine, so whether you arrive blank or convinced, you leave with the same scored, comparable output.'],
           ['Then go deep on the winner', 'Pick the opportunity that scores best, unlock it, and open its deep-dive workspace to build the validation report, the financial model and the investor pack from the same evidence base. CBI_LINK’s failure research is blunt about why this order matters: selection first, building second. WB_LINK confirms focused entrants win — the canvas is built to find you one corridor worth owning.']],
       faq: [['What do I need to run a search?', 'A country (mandatory) and a budget. That is enough for the engine to return ranked, scored opportunities grounded in that market and capped to the capital class you set.'],
-            ['How much does a full search cost?', 'A full country-grounded search is 125 ACU (about £1.25). You can try a cheaper Quick Preview first (20 ACU), and top up from £5 (500 ACU ≈ four full searches) when you want to go further.'],
+            ['How much does a full search cost?', 'A full country-grounded search is 125 ACU (about £1.25). You can try a free Quick Preview first on your 100 welcome credits, and top up from £5 (500 ACU ≈ four full searches) when you want to go further.'],
             ['Can I validate an idea I already have?', 'Yes. One of the six starting points is built exactly for that — enter your existing idea and the canvas scores and ranks it against the real market instead of brainstorming new ones.']] },
 
     { slug: 'deterministic-scoring-no-black-box', cat: 'METHOD', date: '2026-02-11', read: '7-minute read',
@@ -166,19 +166,19 @@
 
     { slug: 'acu-economy-pay-per-outcome', cat: 'PRICING', date: '2026-04-07', read: '6-minute read',
       title: 'The ACU Economy: Pay for Outcomes, Not a Monthly Seat You Forget',
-      meta: '£1 = 100 ACU, every price shown before you confirm, pay only for what you generate — no subscription, no lock-in.',
+      meta: '£1 = 100 ACU, every price shown before you confirm, and 100 free welcome credits to start — no lock-in.',
       kw: 'pay per use software, no subscription business tool, credits pricing, transparent pricing, ACU credits',
       usp: 'A <strong>transparent credit economy</strong> — £1 = 100 ACU, every action priced before you confirm, and you only pay when you generate value, not for a seat you forgot to cancel.',
       lead: 'Subscriptions charge you whether you ship or not. The ACU economy charges you only when you generate something worth having — and shows the price first.',
       s: [['One transparent anchor', 'Everything on the platform is priced in ACU credits at a fixed, unmoving rate: £1 = 100 ACU. A full search is 125 ACU, an unlock 150, a market validation report 250, a full investor package 1,500. Every action shows its exact cost before you confirm it — there is no metered surprise, no “fair use” asterisk.'],
-          ['Try before you commit', 'The homepage niche score is free and needs no signup — a quick directional read on any idea. Inside the platform, a Quick Preview is a low-cost single-niche teaser (20 ACU) before you run a full search, so you can feel the product work for a few pence before you go deeper. Every action shows its price first.'],
+          ['Start free', 'Every account opens with 100 one-time welcome credits. They cover browsing and a Quick Preview in the search canvas at no cost and with no card, so you can feel the product work before you decide to spend. (Welcome credits fund previewing, not full generation — that keeps the free tier genuinely free to run.)'],
           ['Top up from £5 — or subscribe, your choice', 'Buy only what you use: packages start at £5 for 500 credits (about four full searches), and larger packs carry bonus credits — £10 gives 1,100, £50 gives 6,500. Prefer a monthly allotment? Subscription plans from £19/month credit ACU every cycle and roll over. Either way, there is no lock-in and no seat you forgot to cancel quietly draining your account.'],
           ['Why outcome pricing is fairer', 'A subscription’s worst month for you is its best month for the vendor — you paid and did not use it. The ACU economy inverts that incentive: we only earn when you actually generate a validation report, a forecast, a deck. Our interest and yours point the same way.'],
           ['An economy you can audit', 'Every credit and charge is timestamped in your command center ledger, so you can see exactly what each pound bought. CBI_LINK lists running out of cash among the top startup killers; WB_LINK’s data shows disciplined spenders last longer — transparent, per-action pricing is how you stay one of them.'],
           ['No ACU, no AI — by design', 'AI-powered features run only while you have credits to fund them. That is not a limitation; it is the guarantee that the platform can run every AI function to completion without a hidden time-out, because each run is genuinely paid for. Keep a balance and the engines run until they produce the result.']],
       faq: [['What is an ACU?', 'An Analysis Credit Unit — the platform’s credit. The rate is fixed at £1 = 100 ACU, and every action (search, unlock, document, growth asset) shows its exact ACU price before you confirm.'],
             ['Do I have to subscribe?', 'No. You can pay as you go with credit packages from £5 (500 ACU ≈ four searches), with bonus credits on larger packs. Monthly plans exist from £19 if you prefer a rolling allotment, but there is no lock-in either way.'],
-            ['Are there any free credits?', 'No — every AI action is paid. The homepage niche score is a free, no-signup directional read, but inside the platform the Quick Preview, searches and document engines all use paid ACU. Top up from £5 when you are ready.']] },
+            ['What do the 100 free welcome credits cover?', 'Browsing and a Quick Preview in the Search Canvas — enough to see the product work with no card. A full search and the document engines are paid actions; top up from £5 when you are ready.']] },
 
     { slug: 'deep-dive-build-hub', cat: 'BUILD', date: '2026-04-21', read: '6-minute read',
       title: 'Inside the Deep-Dive Workspace: From Score to Investor-Ready',
@@ -374,12 +374,12 @@
       usp: 'Help <strong>where you are, when you need it</strong> — a concierge on every page at 1 ACU a message, that escalates to a human the moment it should.',
       lead: 'No ticket portals, no waiting rooms. The support concierge sits on every page and answers the moment you ask.',
       s: [['Always one click away', 'A quiet support concierge sits on every page of the platform and answers your pricing, scoring and build questions instantly — in context, without making you leave what you were doing to open a help centre or file a ticket.'],
-          ['Priced to never get in your way', 'The support concierge is free to use — a built-in help assistant, not a metered AI feature — so asking a question never costs you anything. Getting unstuck should never feel like it costs you.'],
+          ['Priced to never get in your way', 'Each support message is just 1 ACU, and free welcome credits are allowed to fund it — so asking for help is effectively frictionless. Getting unstuck should never feel like it costs you.'],
           ['Human when it matters', 'The concierge is honest about its limits: the moment a question genuinely needs a person, it escalates to the team rather than looping you in circles. You get instant answers for the common things and a real human for the rest.'],
           ['Why in-context help wins', 'Founders abandon tools at the first point of confusion. CBI_LINK’s failure research repeatedly shows execution friction compounding into bigger problems; removing the small “how does this work?” stall keeps you moving. WB_LINK’s data on firm survival points the same way — the operators who keep momentum are the ones who win.'],
           ['What to ask it', 'Use it for the real questions: what a document will cost, why a score landed where it did, what to build next. It is there to keep you unstuck, not to deflect you.']],
       faq: [['Where is the support concierge?', 'On every page of the platform. There are no ticket portals or waiting rooms — you ask in context and get an answer immediately.'],
-            ['What does support cost?', 'Nothing — the support concierge is a built-in help assistant, free to use, so getting help is frictionless.'],
+            ['What does support cost?', 'Each message is 1 ACU, and free welcome credits are allowed to fund it, so getting help is effectively frictionless.'],
             ['Can I reach a human?', 'Yes. The concierge escalates to the team the moment a question genuinely needs a person, so you are never stuck in a loop.']] },
 
     { slug: 'command-center-cockpit', cat: 'PRODUCT', date: '2026-10-06', read: '5-minute read',

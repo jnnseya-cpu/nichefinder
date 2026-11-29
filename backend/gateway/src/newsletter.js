@@ -166,7 +166,7 @@ export function buildEditionEmail(recipient, editionIndex = 0) {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF6EA;border:1px solid #F0E4C4;border-radius:10px">
           <tr><td style="padding:16px 18px">
             <div style="color:#0B1220;font-weight:700;font-size:15px">£1 = 100 ACU · pay per outcome</div>
-            <div style="color:#5A6472;font-size:13px;margin:4px 0 12px">Pay as you go — top up ACU and spend them on the actions you choose. Prices are shown before every action — no surprises.</div>
+            <div style="color:#5A6472;font-size:13px;margin:4px 0 12px">Free welcome credits to look around; paid ACU to build. Prices are shown before every action — no surprises.</div>
             <a href="${o}/how-it-works.html" style="color:#8A6300;font-weight:700;text-decoration:none;font-size:14px">See pricing &amp; how it works &rsaquo;</a>
           </td></tr>
         </table>

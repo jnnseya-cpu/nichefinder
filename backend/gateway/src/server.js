@@ -1620,13 +1620,12 @@ const server = http.createServer(async (req, res) => {
         throw new GatewayError('Instruction blocked by the platform security agent.', { status: 400, code: 'non_human_instruction' });
       }
 
-      // QUICK PREVIEW — a cheap teaser (one short niche), charged the same way as
-      // everything else: PAID ACU only. Welcome (free) ACU never funds it (nor any
-      // other generation) — they are look-around credits with no spending power.
-      // Fixed low price (quick_preview × capital bracket) and a hard-capped output
-      // budget keep it cheap to serve. Because a welcome-only wallet cannot run it
-      // (reserve refuses with 402), there is no free AI to farm — so no separate
-      // free-preview circuit breaker is needed.
+      // QUICK PREVIEW — a cheap teaser (one short niche) that WELCOME (free) ACU
+      // may fund, unlike the full paid search. Fixed low price (quick_preview ×
+      // capital bracket) and a hard-capped output budget so it's cheap to serve;
+      // the small size + fixed price bound any free-account farming. allowFree
+      // lets welcome ACU pay (free drawn first). This never touches the paid-only
+      // metered path below.
       if (body.preview === true) {
         const previewStarted = Date.now();
         const ECO = globalThis.NF_ECONOMY;
@@ -1636,16 +1635,33 @@ const server = http.createServer(async (req, res) => {
         if (billingEnforced()) {
           requireOwner(req, body.user);
           if (isFrozen(body.user)) throw new GatewayError('This wallet is temporarily frozen pending a payment dispute. Contact support.', { status: 402, code: 'wallet_frozen', platformCode: 4002 });
+          // Denial-of-wallet guard: if this preview will be funded by welcome
+          // (free) ACU — the wallet has no paid balance to cover it — it costs the
+          // operator real provider spend. Cap such free previews per IP + globally
+          // so rotating guest wallet ids can't farm unlimited free AI. Paid
+          // previews (paid balance covers the price) skip the cap entirely.
+          const w = getWallet(body.user);
+          const freeFunded = ((w.paid || 0) - (w.held || 0)) < price;
+          if (freeFunded) {
+            const guard = freePreviewGuard(ip, { commit: true });
+            if (!guard.ok) {
+              throw new GatewayError(
+                guard.scope === 'global'
+                  ? 'Free previews are temporarily at capacity — please try again shortly, or top up to run one now.'
+                  : 'Free preview limit reached for now. Top up any amount to keep previewing — paid previews are unlimited.',
+                { status: 429, code: 'free_preview_limit', retryable: true });
+            }
+          }
           const holdKey = `preview_${previewStarted}_${crypto.randomUUID()}`;
-          reserve({ user: body.user, amount: price, key: holdKey }); // paid ACU only — welcome never funds a preview
+          reserve({ user: body.user, amount: price, key: holdKey, allowFree: true });
           hold = { user: body.user, key: holdKey }; // the catch releases it on failure
         }
         console.log(`[preview] start price=${price} maxOut=${previewBody.maxTokens} billed=${!!hold}`);
         const presult = await route(previewBody);
         if (clientGone) { if (hold) releaseHold({ user: hold.user, key: hold.key }); return; }
         if (hold) {
-          const s = settleHold({ user: hold.user, key: hold.key, actual: price, label: 'quick preview', action: 'preview', bracketFactor: presult.bracketFactor || 1 });
-          return json(res, 200, { ...presult, preview: true, latencyMs: Date.now() - previewStarted, charged: s.charged, wallet: s.wallet });
+          const s = settleHold({ user: hold.user, key: hold.key, actual: price, label: 'quick preview', action: 'preview', bracketFactor: presult.bracketFactor || 1, allowFree: true });
+          return json(res, 200, { ...presult, preview: true, latencyMs: Date.now() - previewStarted, charged: s.charged, fromFree: s.fromFree, wallet: s.wallet });
         }
         return json(res, 200, { ...presult, preview: true, latencyMs: Date.now() - previewStarted });
       }

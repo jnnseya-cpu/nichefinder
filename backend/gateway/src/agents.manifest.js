@@ -131,7 +131,7 @@ export const AGENTS = [
     impl: 'server.js screenInstructions + rate limiter + human.js PoW' },
 
   { id: 'denial-of-wallet-guard', tier: 'security', status: 'live', autonomy: 'autonomous_safe',
-    purpose: 'Prevent guest-wallet rotation from farming provider spend. Now enforced at the source: every generation (preview included) is paid ACU only, so a welcome-only wallet is refused before any provider call.',
+    purpose: 'Cap free (welcome-funded) previews per IP and globally to stop guest-wallet rotation farming provider spend.',
     inputs: ['preview requests', 'ip'], outputs: ['allow/429 free_preview_limit'],
     permissions: [], triggers: ['POST /v1/generate preview path'], providers: ['deterministic'],
     acuPolicy: { billedTo: 'platform' }, escalation: { to: 'super_admin', when: 'global breaker trips' },
@@ -171,7 +171,7 @@ export const AGENTS = [
     acuPolicy: { billedTo: 'platform' }, escalation: { to: 'finance_admin', when: 'price change > ±10%' }, impl: null },
 
   { id: 'fraud', tier: 'security', status: 'proposed', autonomy: 'approval_gated',
-    purpose: 'Abuse detection: device clustering, velocity/top-up anomalies, scored holds with human release.',
+    purpose: 'Welcome-credit farming, device clustering, velocity/top-up anomalies, scored holds with human release.',
     inputs: ['auth events', 'ledger', 'device fingerprints'], outputs: ['fraud scores', 'holds'],
     permissions: ['read:events', 'wallet:hold'], triggers: ['every wallet mutation'], providers: ['deterministic'],
     acuPolicy: { billedTo: 'platform' }, escalation: { to: 'finance_admin', when: '≥ threshold' }, impl: null },
