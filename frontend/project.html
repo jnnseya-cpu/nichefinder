@@ -944,8 +944,9 @@
   /* ======================= LENDER PACK (bundle) =======================
      One click buys every document a lender asks for — 10% less than one by
      one. The purchase charges once and grants a prepaid credit per component;
-     each component then generates FREE (the server bills 0 and refunds the
-     credit if any single generation fails). The ACU price per individual
+     each component then generates under that PREPAID credit (the server bills
+     0 because the bundle was already paid for, and refunds the credit if any
+     single generation fails). Nothing is free — it is pre-paid. The price per individual
      action is unchanged — the Pack is an additive, discounted way to buy them
      all together, never a change to the existing per-action charges. */
   var LPACK_IDS = (globalThis.NF_ECONOMY && NF_ECONOMY.LENDER_PACK) || ['gtm','validation','forecast','pnl','riskmap','bizplan','pitch','export'];
@@ -1033,7 +1034,7 @@
     if (NF.wallet().paid < p.now) { NF.openTopup(p.now, label, render); return; }
     var base = (window.NF_GATEWAY_URL || '').replace(/\/$/, '');
     if (!base){ showToast('<b>The Lender Pack is temporarily unavailable.</b> Please try again in a moment — you were not charged.'); return; }
-    if (!window.confirm('Generate the full Lender Pack?\n\nThis charges ' + p.now.toLocaleString('en-US') + ' ACU once (you save ' + p.save.toLocaleString('en-US') + ' ACU vs buying the ' + acts.length + ' documents separately), then generates all ' + acts.length + ' documents in order. Each one is free under the Pack.')) return;
+    if (!window.confirm('Generate the full Lender Pack?\n\nThis charges ' + p.now.toLocaleString('en-US') + ' ACU once (you save ' + p.save.toLocaleString('en-US') + ' ACU vs buying the ' + acts.length + ' documents separately), then generates all ' + acts.length + ' documents in order. Each one is already paid for by the Pack — no further charge.')) return;
 
     lpackRunning = true;
     card.classList.add('running');

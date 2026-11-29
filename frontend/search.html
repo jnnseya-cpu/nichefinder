@@ -587,7 +587,7 @@
           <span class="v" id="acuCost">25 <small>ACU</small></span>
         </div>
         <button class="btn-generate" id="generate">Run Discovery</button>
-        <button type="button" id="previewBtn" style="width:100%;margin-top:8px;background:transparent;border:1px solid rgba(232,166,26,.5);color:var(--gold-bright);border-radius:9px;padding:11px 14px;cursor:pointer;font-family:inherit;font-size:.86rem">Quick Preview · <span id="previewCost">20</span> ACU <small style="color:var(--muted)">— welcome ACU OK</small></button>
+        <button type="button" id="previewBtn" style="width:100%;margin-top:8px;background:transparent;border:1px solid rgba(232,166,26,.5);color:var(--gold-bright);border-radius:9px;padding:11px 14px;cursor:pointer;font-family:inherit;font-size:.86rem">Quick Preview · <span id="previewCost">20</span> ACU <small style="color:var(--muted)">— uses paid ACU</small></button>
         <p class="rail-note">All outputs are probabilistic and require your critical review. You are the final decision-maker.</p>
       </div>
       <div class="rail-card" id="histCard" style="margin-top:14px" hidden>
@@ -1478,15 +1478,15 @@
   paintPreviewCost();
   budget.addEventListener('input', paintPreviewCost);
   sel.addEventListener('change', paintPreviewCost);
-  function resetPreviewBtn(){ previewBtn.disabled = false; previewBtn.innerHTML = 'Quick Preview · <span id="previewCost">' + previewCostNow() + '</span> ACU <small style="color:var(--muted)">— welcome ACU OK</small>'; }
+  function resetPreviewBtn(){ previewBtn.disabled = false; previewBtn.innerHTML = 'Quick Preview · <span id="previewCost">' + previewCostNow() + '</span> ACU <small style="color:var(--muted)">— uses paid ACU</small>'; }
 
   previewBtn && previewBtn.addEventListener('click', function(){
     if (!sel.value){ sel.focus(); document.getElementById('sumMarket').textContent = 'Select a country — mandatory'; return; }
     var cost = previewCostNow();
-    // Welcome ACU MAY fund a preview, so gate on the TOTAL balance (paid + welcome),
-    // not paid alone. The server bills the fixed price (welcome drawn first).
+    // Charged like everything else: PAID ACU only. Welcome (free) ACU never funds
+    // a preview, so gate on the paid balance — matching what the server enforces.
     if (window.NF_GATEWAY_URL) {
-      if (NF.total() < cost) { NF.openTopup(cost, 'Quick preview'); return; }
+      if (NF.wallet().paid < cost) { NF.openTopup(cost, 'Quick preview'); return; }
     } else if (!charge(cost, 'quick preview')) { return; }
     previewBtn.disabled = true; previewBtn.textContent = 'Previewing…';
     nichesEl.innerHTML = ''; thinking.classList.add('on');

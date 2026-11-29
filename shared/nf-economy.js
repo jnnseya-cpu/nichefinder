@@ -42,7 +42,7 @@
   /* Canonical action schedule — bracket-1 (≤ £10k) prices. */
   var COSTS = {
     niche_search: 125,
-    quick_preview: 20,      // lightweight single-niche teaser — welcome (free) ACU may fund it
+    quick_preview: 20,      // lightweight single-niche teaser — paid ACU only (welcome never funds it)
     unlock: 150,
     export_pdf: 100,
     validation: 250,        // market validation report
