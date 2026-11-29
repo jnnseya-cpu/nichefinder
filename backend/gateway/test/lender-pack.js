@@ -15,16 +15,16 @@ const threw = (fn, code) => { try { fn(); return false; } catch (e) { return cod
 
 console.log('— pricing (10% off the sum) —');
 const sum = E.LENDER_PACK.reduce((t, c) => t + E.COSTS[c === 'export' ? 'excel_model' : c], 0);
-check('components sum to 3070', sum === 3070, 'sum=' + sum);
-check('lender_pack is exactly 10% off (2763)', E.COSTS.lender_pack === 2763, String(E.COSTS.lender_pack));
-check('the discount saves 307 ACU', sum - E.COSTS.lender_pack === 307);
-check('all 8 lender documents are included', E.LENDER_PACK.length === 8 &&
-  ['gtm', 'validation', 'forecast', 'pnl', 'riskmap', 'bizplan', 'pitch', 'export'].every((c) => E.LENDER_PACK.includes(c)));
+check('components sum to 3670', sum === 3670, 'sum=' + sum);
+check('lender_pack is exactly 10% off (3303)', E.COSTS.lender_pack === 3303, String(E.COSTS.lender_pack));
+check('the discount saves 367 ACU', sum - E.COSTS.lender_pack === 367);
+check('all 9 lender documents are included', E.LENDER_PACK.length === 9 &&
+  ['gtm', 'validation', 'forecast', 'pnl', 'riskmap', 'bizplan', 'execution', 'pitch', 'export'].every((c) => E.LENDER_PACK.includes(c)));
 
 console.log('— prepaid credits: grant / consume / refund —');
 const U = 'op_bundleuser01', P = 'proj_1';
 B.grantBundle({ user: U, project: P, components: E.LENDER_PACK });
-check('grant creates a credit for every component', Object.keys(B.listBundleCredits({ user: U, project: P })).length === 8);
+check('grant creates a credit for every component', Object.keys(B.listBundleCredits({ user: U, project: P })).length === 9);
 check('consume a component returns true', B.consumeBundleComponent({ user: U, project: P, type: 'validation' }) === true);
 check('that component credit is now spent', B.consumeBundleComponent({ user: U, project: P, type: 'validation' }) === false);
 check('other components are untouched', B.consumeBundleComponent({ user: U, project: P, type: 'gtm' }) === true);

@@ -59,6 +59,7 @@
     bizplan: 500,
     bizplan_pdf: 150,
     gtm: 750,               // Go-To-Market Execution Blueprint (0–90 day launch plan)
+    execution: 600,         // Launch & Execution Playbook — step-by-step "set up and run the business" guide
     pitch: 500,             // standard deck; premium 650 / elite 850 by template tier
     pitch_premium: 650,
     pitch_elite: 850,
@@ -82,9 +83,9 @@
      less than buying them one by one. The bundle is charged once; each component
      then generates free (prepaid credit). Component doc types (the 'export'
      component is priced as the excel_model). Price is COMPUTED (0.9 × the sum of
-     the component prices) so it always tracks the catalogue — today 2763 ACU
-     (3070 − 10%). */
-  var LENDER_PACK = ['gtm', 'validation', 'forecast', 'pnl', 'riskmap', 'bizplan', 'pitch', 'export'];
+     the component prices) so it always tracks the catalogue — today 3303 ACU
+     (3670 − 10%). */
+  var LENDER_PACK = ['gtm', 'validation', 'forecast', 'pnl', 'riskmap', 'bizplan', 'execution', 'pitch', 'export'];
   var LENDER_PACK_DISCOUNT = 0.10;
   var _lpCostKey = function (c) { return c === 'export' ? 'excel_model' : c; };
   COSTS.lender_pack = Math.round((1 - LENDER_PACK_DISCOUNT) * LENDER_PACK.reduce(function (t, c) { return t + COSTS[_lpCostKey(c)]; }, 0));

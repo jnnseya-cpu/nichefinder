@@ -509,7 +509,8 @@
     pitch:      { n: 'Investor Pitch Deck', tag: 'PITCH DECK · ' + pricedAcu(NF.COSTS.pitch) + ' ACU', sub: '12 slides, export-ready', ac: C.blue },
     riskmap:    { n: 'Risk Heatmap', tag: 'RISK ENGINE · ' + pricedAcu(NF.COSTS.riskmap) + ' ACU', sub: 'Regulatory, operational, and market exposures mapped by probability and impact', ac: C.coral },
     export:     { n: 'Export Pack', tag: 'EXPORT · ' + pricedAcu(NF.COSTS.excel_model) + ' ACU', sub: 'Download every generated asset', ac: C.coral },
-    gtm:        { n: 'Go-To-Market Blueprint', tag: 'GTM ENGINE · ' + pricedAcu(NF.COSTS.gtm) + ' ACU', sub: '0–90 day launch plan to your first 100 customers', ac: C.brand }
+    gtm:        { n: 'Go-To-Market Blueprint', tag: 'GTM ENGINE · ' + pricedAcu(NF.COSTS.gtm) + ' ACU', sub: '0–90 day launch plan to your first 100 customers', ac: C.brand },
+    execution:  { n: 'Launch & Execution Playbook', tag: 'EXECUTION · ' + pricedAcu(NF.COSTS.execution) + ' ACU', sub: 'Step-by-step setup: formation, licences, banking, suppliers, systems, hiring & who to talk to', ac: C.teal }
   };
   var type = new URLSearchParams(location.search).get('type');
   if (!TYPES[type]) type = 'validation';
@@ -981,6 +982,8 @@
         dlLink('3-Year Profit & Loss', 'Open the P&L statement, then Export PDF.', 'pnl') +
         dlLink('Business Plan', 'Open the plan, then Export PDF.', 'bizplan') +
         dlLink('Risk Heatmap', 'Open the heatmap, then Export PDF.', 'riskmap') +
+        dlLink('Go-To-Market Blueprint', 'Open the blueprint, then Export PDF.', 'gtm') +
+        dlLink('Launch & Execution Playbook', 'Open the playbook, then Export PDF.', 'execution') +
         dlLink('Investor Pitch Deck', 'Open the deck, then Export PDF — one slide per page.', 'pitch') +
         '</div>') +
       DISCLAIMER

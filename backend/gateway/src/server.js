@@ -699,7 +699,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { docType: 'lender_pack', bundle: 'lender_pack', components: ECO.LENDER_PACK, price: bundlePrice, charged: 0 });
       }
 
-      const PRICE_KEY = { validation: 'validation', forecast: 'forecast', pnl: 'pnl', riskmap: 'riskmap', bizplan: 'bizplan', pitch: 'pitch', export: 'excel_model', gtm: 'gtm' };
+      const PRICE_KEY = { validation: 'validation', forecast: 'forecast', pnl: 'pnl', riskmap: 'riskmap', bizplan: 'bizplan', pitch: 'pitch', export: 'excel_model', gtm: 'gtm', execution: 'execution' };
       const key = PRICE_KEY[body.docType];
       if (!key || !ECO.COSTS[key]) throw new GatewayError(`Unknown document type "${body.docType}".`, { status: 400, code: 'unknown_document' });
       const price = Math.round(ECO.COSTS[key] * ECO.bracketFor(body.capitalGBP).factor * (body.investorMode === true ? ECO.COSTS.investor_multiplier : 1));
