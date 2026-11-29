@@ -73,13 +73,15 @@ function requireUser(userId) {
     throw new GatewayError('A "user" id is required.', { status: 400, code: 'user_required' });
   }
   if (!store.wallets[userId]) {
+    // No free welcome credit — a fresh wallet starts empty and pays as it goes.
+    // (WELCOME_FREE is 0; the grant/ledger entry only appears if it is ever > 0.)
     store.wallets[userId] = {
       paid: 0,
       free: WELCOME_FREE,
-      ledger: [{
-        t: 'WELCOME · 100 free read-only ACU', amt: WELCOME_FREE, ts: Date.now(),
+      ledger: WELCOME_FREE > 0 ? [{
+        t: `WELCOME · ${WELCOME_FREE} free read-only ACU`, amt: WELCOME_FREE, ts: Date.now(),
         type: 'credit_welcome', pool: 'free', balanceBefore: 0, balanceAfter: WELCOME_FREE, bracketFactor: 1,
-      }],
+      }] : [],
       createdAt: Date.now(),
     };
     saveWallet(userId);
@@ -246,7 +248,7 @@ export function charge({ user, amount, label, idempotencyKey, action, bracketFac
     }
     if (spendable(wallet) < cost) {
       // platformCode 4001 = "Insufficient ACUs" in the spec's API error registry (§10.1).
-      throw new GatewayError(`Insufficient paid ACU: need ${cost}, have ${spendable(wallet)}. Welcome ACUs are read-only.`, {
+      throw new GatewayError(`Insufficient paid ACU: need ${cost}, have ${spendable(wallet)}. Top up to continue.`, {
         status: 402,
         code: 'insufficient_acu',
         platformCode: 4001,
@@ -289,7 +291,7 @@ export function reserve({ user, amount, key, allowFree = false }) {
     const have = spendableWith(wallet, allowFree);
     const msg = allowFree
       ? `Insufficient ACU: need ${hold}, have ${have} (paid + welcome).`
-      : `Insufficient paid ACU: need ${hold}, have ${spendable(wallet)}. Welcome ACUs are read-only.`;
+      : `Insufficient paid ACU: need ${hold}, have ${spendable(wallet)}. Top up to continue.`;
     throw new GatewayError(msg, { status: 402, code: 'insufficient_acu', platformCode: 4001 });
   }
   wallet.held = (wallet.held || 0) + hold;

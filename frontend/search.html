@@ -1081,7 +1081,7 @@
   };
 
   // Quick Preview fetch: a single lightweight niche, billed at the fixed cheap
-  // preview price server-side (welcome ACU may fund it). Same gateway endpoint
+  // preview price server-side (paid ACU only). Same gateway endpoint
   // with preview:true — the server caps the output and price.
   function fetchPreview(cfg){
     var controller = new AbortController();
@@ -1470,7 +1470,7 @@
       });
   });
 
-  /* ---------- Quick Preview: a cheap teaser welcome ACU may fund ---------- */
+  /* ---------- Quick Preview: a cheap teaser, paid ACU only ---------- */
   var previewBtn = document.getElementById('previewBtn');
   var PREVIEW_BASE = (NF.COSTS && NF.COSTS.quick_preview) || 20;
   function previewCostNow(){ return Math.round(PREVIEW_BASE * NF.bracket(+budget.value).factor); }

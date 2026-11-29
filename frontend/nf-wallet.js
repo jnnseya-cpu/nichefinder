@@ -1,7 +1,7 @@
 /* Niche Finder — shared ACU wallet + commercial engine
-   Core rule: £1 = 100 ACU. New users receive 100 free welcome ACUs (read-only —
-   preview/browse only). All generation, unlock, export, and build actions consume
-   PAID ACUs from top-up packages. */
+   Core rule: £1 = 100 ACU. There are no free credits — every account pays as it
+   goes. All generation, unlock, export, preview and build actions consume PAID
+   ACUs from top-up packages. */
 (function () {
   'use strict';
 
@@ -54,7 +54,7 @@
     investor_multiplier: 1.4
   };
 
-  var WELCOME_FREE = ECO ? ECO.WELCOME_FREE : 100;
+  var WELCOME_FREE = ECO ? ECO.WELCOME_FREE : 0;
 
   /* ---------- capital-bracket pricing ----------
      The COSTS table above is priced for the standard ≤ £10k capital class,
@@ -87,7 +87,7 @@
       ? { paid: Number(legacy), free: 0 }
       : { paid: 0, free: WELCOME_FREE };
     saveWallet(w2);
-    if (legacy === null) logLedger('WELCOME · 100 free read-only ACU', 0);
+    if (legacy === null && WELCOME_FREE > 0) logLedger('WELCOME · ' + WELCOME_FREE + ' free read-only ACU', 0);
     return w2;
   }
   function saveWallet(w) {
@@ -103,7 +103,7 @@
     } catch (e) {}
   }
 
-  /* Deduct a generation cost. Paid ACUs only — welcome ACUs are read-only.
+  /* Deduct a generation cost. Paid ACUs only — there are no free credits.
      Returns true on success; on insufficient funds opens the top-up modal. */
   function charge(cost, label, onAfter) {
     var w = loadWallet();
@@ -155,8 +155,8 @@
     logLedger('TOP-UP · ' + pkg.name + ' (£' + pkg.priceGBP + ' = ' + pkg.total.toLocaleString('en-US') + ' ACU)', pkg.total);
   }
 
-  /* Support chat is the one action welcome ACUs may fund (1 ACU/message):
-     deduct free first, then paid. Returns false only when both are empty. */
+  /* Legacy/no-op: the help concierge is now free to use and no longer charges
+     per message (nothing calls this). Kept for backward compatibility. */
   function chargeSupport(label) {
     var w = loadWallet();
     var cost = COSTS.support_message;
@@ -187,7 +187,7 @@
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,7,14,.82);backdrop-filter:blur(6px);z-index:999;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto';
     var w = loadWallet();
     var note = neededCost
-      ? '<p style="color:#C4604F;font-size:.85rem;margin:6px 0 0">' + (label ? label.replace(/&/g, '&amp;').replace(/</g, '&lt;') + ' requires ' : 'This action requires ') + neededCost + ' paid ACU — you have ' + w.paid.toLocaleString('en-US') + '. Welcome ACUs are read-only and cannot fund generation.</p>'
+      ? '<p style="color:#C4604F;font-size:.85rem;margin:6px 0 0">' + (label ? label.replace(/&/g, '&amp;').replace(/</g, '&lt;') + ' requires ' : 'This action requires ') + neededCost + ' paid ACU — you have ' + w.paid.toLocaleString('en-US') + '. Top up to continue.</p>'
       : '';
     var cards = PACKAGES.map(function (p) {
       return '<button data-pkg="' + p.id + '" style="text-align:left;background:' + (p.recommended ? 'rgba(232,166,26,.08)' : 'rgba(255,255,255,.03)') + ';border:1px solid ' + (p.recommended ? 'rgba(232,166,26,.5)' : 'rgba(255,255,255,.1)') + ';border-radius:14px;padding:16px;cursor:pointer;color:#E8ECF4;display:block;width:100%">' +

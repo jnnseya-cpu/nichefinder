@@ -559,8 +559,8 @@
   if (!state.status) state.status = 'unlocked';
   if (state.doneActions == null) state.doneActions = [];
 
-  /* Dual-balance wallet via nf-wallet.js — paid ACUs fund generation; the 100
-     welcome ACUs are read-only. Insufficient funds opens the GBP top-up modal. */
+  /* Wallet via nf-wallet.js — paid ACUs fund every action; there are no free
+     credits. Insufficient funds opens the GBP top-up modal. */
   function saveAll(){
     localStorage.setItem(stateKey, JSON.stringify(state));
     render();
@@ -942,8 +942,9 @@
   function runAction(a, btn){ generateDocument(a, btn, false); }
 
   /* ======================= LENDER PACK (bundle) =======================
-     One click buys every document a lender asks for — 10% less than one by
-     one. The purchase charges once and grants a prepaid credit per component;
+     One click buys every document a lender asks for, generated together at
+     the full catalogue price (no discount). The purchase charges once and
+     grants a prepaid credit per component;
      each component then generates under that PREPAID credit (the server bills
      0 because the bundle was already paid for, and refunds the credit if any
      single generation fails). Nothing is free — it is pre-paid. The price per individual
@@ -968,19 +969,23 @@
     var acts = lpackActions();
     if (!acts.length || !NF.COSTS.lender_pack) { wrap.innerHTML = ''; return; }
     var p = lpackPrice();
+    var disc = (globalThis.NF_ECONOMY && NF_ECONOMY.LENDER_PACK_DISCOUNT) || 0;
+    var hasDisc = disc > 0 && p.save > 0;
+    var pct = Math.round(disc * 100);
     var doneCount = acts.filter(function(a){ return state.doneActions.indexOf(a.id) > -1; }).length;
     var allDone = doneCount === acts.length;
     var card = document.createElement('button');
     card.className = 'lpack';
     card.innerHTML =
       '<div class="lp-top"><span class="lp-badge">★ Lender Pack</span>' +
-      (allDone ? '<span class="lp-save">COMPLETE</span>' : '<span class="lp-save">SAVE ' + p.save.toLocaleString('en-US') + ' ACU · 10%</span>') + '</div>' +
+      (allDone ? '<span class="lp-save">COMPLETE</span>'
+               : '<span class="lp-save">' + (hasDisc ? 'SAVE ' + p.save.toLocaleString('en-US') + ' ACU · ' + pct + '%' : 'ALL ' + acts.length + ' DOCS') + '</span>') + '</div>' +
       '<div class="lp-title">' + (allDone ? 'Lender Pack ready' : 'Generate the full Lender Pack') + '</div>' +
       '<div class="lp-sub">' + (allDone
         ? 'All ' + acts.length + ' lender documents are generated. Open the Build Hub to review and export them.'
-        : 'Every document a lender or investor asks for — Go-To-Market Blueprint, Market Validation, 3-Year Cashflow, 3-Year P&amp;L, Risk Heatmap, Business Plan, Launch &amp; Execution Playbook, Investor Pitch Deck and the Excel + PDF export — generated together, in order, for 10% less than buying them one by one.') + '</div>' +
+        : 'Every document a lender or investor asks for — Go-To-Market Blueprint, Market Validation, 3-Year Cashflow, 3-Year P&amp;L, Risk Heatmap, Business Plan, Launch &amp; Execution Playbook, Investor Pitch Deck and the Excel + PDF export — generated together, in order, in one click.') + '</div>' +
       (allDone ? '' :
-        '<div class="lp-price"><span class="lp-now">' + p.now.toLocaleString('en-US') + ' ACU</span><span class="lp-was">' + p.was.toLocaleString('en-US') + ' ACU</span></div>') +
+        '<div class="lp-price"><span class="lp-now">' + p.now.toLocaleString('en-US') + ' ACU</span>' + (hasDisc ? '<span class="lp-was">' + p.was.toLocaleString('en-US') + ' ACU</span>' : '') + '</div>') +
       '<div class="lp-prog"><span class="lp-prog-txt"></span><div class="lp-bar"><i></i></div><div class="lp-steps"></div></div>';
     if (allDone) {
       card.addEventListener('click', function(){
@@ -1034,7 +1039,7 @@
     if (NF.wallet().paid < p.now) { NF.openTopup(p.now, label, render); return; }
     var base = (window.NF_GATEWAY_URL || '').replace(/\/$/, '');
     if (!base){ showToast('<b>The Lender Pack is temporarily unavailable.</b> Please try again in a moment — you were not charged.'); return; }
-    if (!window.confirm('Generate the full Lender Pack?\n\nThis charges ' + p.now.toLocaleString('en-US') + ' ACU once (you save ' + p.save.toLocaleString('en-US') + ' ACU vs buying the ' + acts.length + ' documents separately), then generates all ' + acts.length + ' documents in order. Each one is already paid for by the Pack — no further charge.')) return;
+    if (!window.confirm('Generate the full Lender Pack?\n\nThis charges ' + p.now.toLocaleString('en-US') + ' ACU once for all ' + acts.length + ' documents, then generates them in order. Each one is already paid for by the Pack — no further charge.')) return;
 
     lpackRunning = true;
     card.classList.add('running');

@@ -1,6 +1,6 @@
-// LENDER PACK test — the 8-asset bundle costs 10% less than buying the parts,
-// and a purchase grants prepaid credits so each component generates once free,
-// refunded if a generation fails. Run: node test/lender-pack.js
+// LENDER PACK test — the 9-asset bundle is charged once at the full catalogue
+// sum (no discount), and a purchase grants prepaid credits so each component
+// generates once under that credit, refunded if it fails. Run: node test/lender-pack.js
 import os from 'node:os';
 import path from 'node:path';
 process.env.BUNDLES_STORE = path.join(os.tmpdir(), `nf-bundles.test.${process.pid}.json`);
@@ -13,11 +13,11 @@ let failures = 0;
 const check = (name, cond, detail = '') => { if (cond) console.log(`  ✓ ${name}`); else { failures++; console.error(`  ✗ ${name} ${detail}`); } };
 const threw = (fn, code) => { try { fn(); return false; } catch (e) { return code ? e.code === code : true; } };
 
-console.log('— pricing (10% off the sum) —');
+console.log('— pricing (full sum, no discount) —');
 const sum = E.LENDER_PACK.reduce((t, c) => t + E.COSTS[c === 'export' ? 'excel_model' : c], 0);
 check('components sum to 3670', sum === 3670, 'sum=' + sum);
-check('lender_pack is exactly 10% off (3303)', E.COSTS.lender_pack === 3303, String(E.COSTS.lender_pack));
-check('the discount saves 367 ACU', sum - E.COSTS.lender_pack === 367);
+check('lender_pack equals the full component sum (3670, no discount)', E.COSTS.lender_pack === 3670, String(E.COSTS.lender_pack));
+check('no discount applied (saves 0)', sum - E.COSTS.lender_pack === 0);
 check('all 9 lender documents are included', E.LENDER_PACK.length === 9 &&
   ['gtm', 'validation', 'forecast', 'pnl', 'riskmap', 'bizplan', 'execution', 'pitch', 'export'].every((c) => E.LENDER_PACK.includes(c)));
 

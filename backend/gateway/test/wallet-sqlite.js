@@ -28,7 +28,7 @@ check('charge debits (paid 1000)', W.getWallet(U).paid === 1000 && c1.charged ==
 const c1replay = W.charge({ user: U, amount: 100, label: 'gen', idempotencyKey: 'k_charge_1' });
 check('replayed charge does not double-debit (still 1000)', c1replay.replayed === true && W.getWallet(U).paid === 1000);
 W.reserve({ user: U, amount: 60, key: 'h1' });
-check('reserve holds funds (spendable drops, paid unchanged)', W.getWallet(U).paid === 1000 && W.getWallet(U).held === 60 && W.getWallet(U).spendable === 940 + 100);
+check('reserve holds funds (spendable drops, paid unchanged)', W.getWallet(U).paid === 1000 && W.getWallet(U).held === 60 && W.getWallet(U).spendable === 940);
 const s1 = W.settleHold({ user: U, key: 'h1', actual: 40, label: 'gen' });
 check('settle charges actual + releases the rest (paid 960, held 0)', s1.charged === 40 && W.getWallet(U).paid === 960 && W.getWallet(U).held === 0);
 W.reserve({ user: U, amount: 30, key: 'h2' });
@@ -38,7 +38,7 @@ const cb = W.clawback({ user: U, amount: 200, reason: 'refund', idempotencyKey: 
 check('clawback reverses (paid 760)', cb.clawedBack === 200 && W.getWallet(U).paid === 760);
 
 console.log('— ledger + guest migration —');
-check('ledger recorded, newest-first', W.getLedger(U)[0].type === 'debit_reversal' && W.getLedger(U).length === 5, JSON.stringify(W.getLedger(U).map((e) => e.type)));
+check('ledger recorded, newest-first', W.getLedger(U)[0].type === 'debit_reversal' && W.getLedger(U).length === 4, JSON.stringify(W.getLedger(U).map((e) => e.type)));
 const G = 'op_sqliteguest01';
 W.grant({ user: G, amount: 300, reason: 'guest topup' }); // simulate a guest with paid balance
 const mv = W.migratePaid({ from: G, to: U });
@@ -49,7 +49,7 @@ const { makeStoreBackend } = await import('../src/store/backend.js');
 const fresh = makeStoreBackend({ dbPath: DB, storePath: process.env.WALLET_STORE });
 const reloaded = fresh.load();
 check('reloaded balance matches (paid 1060 survived restart)', reloaded.wallets[U].paid === 1060, JSON.stringify(reloaded.wallets[U] && { paid: reloaded.wallets[U].paid }));
-check('reloaded ledger survived', (reloaded.wallets[U].ledger || []).length >= 6);
+check('reloaded ledger survived', (reloaded.wallets[U].ledger || []).length >= 5);
 check('exactly-once keys survived restart (no replay re-charge)', reloaded.idempotency['stripe_buy_1'] != null && reloaded.idempotency['k_charge_1'] != null && reloaded.idempotency['stripe_refund_1'] != null);
 check('migrated-out guest is durably zeroed', reloaded.wallets[G].paid === 0);
 

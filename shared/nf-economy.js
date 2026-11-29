@@ -16,7 +16,7 @@
   'use strict';
 
   var ANCHOR_GBP_PER_100_ACU = 1; // £1 = 100 ACU, fixed
-  var WELCOME_FREE = 100;         // one-time, read-only — never funds generation
+  var WELCOME_FREE = 0;           // no free welcome credits — nothing is free; every account pays as it goes
 
   var PACKAGES = [
     { id: 'starter_5',   name: 'Starter',  priceGBP: 5,  acus: 500,  bonus: 0,    total: 500,  desc: 'Enough for 4 niche searches.' },
@@ -32,7 +32,7 @@
      default, non-purchasable state. Prices/allotments are the canonical source
      for both the dashboard cards and the gateway checkout. */
   var PLANS = [
-    { id: 'free',    name: 'Free',         priceGBP: 0,   acusPerMonth: 0,    selfServe: false, desc: 'One-time welcome ACU · browse & preview' },
+    { id: 'free',    name: 'Free',         priceGBP: 0,   acusPerMonth: 0,    selfServe: false, desc: 'Browse the platform · pay as you go' },
     { id: 'starter', name: 'Starter',      priceGBP: 19,  acusPerMonth: 200,  selfServe: true,  desc: 'Rollover · unlock + validation focus' },
     { id: 'pro',     name: 'Professional', priceGBP: 49,  acusPerMonth: 600,  selfServe: true,  recommended: true, desc: 'Rollover · all documents · priority generation' },
     { id: 'growth',  name: 'Growth',       priceGBP: 99,  acusPerMonth: 1500, selfServe: true,  desc: 'Bulk generation · API access · 3 team seats' },
@@ -79,14 +79,14 @@
     investor_multiplier: 1.4
   };
 
-  /* Lender Pack — every document a lender asks for, generated together for 10%
-     less than buying them one by one. The bundle is charged once; each component
-     then generates free (prepaid credit). Component doc types (the 'export'
-     component is priced as the excel_model). Price is COMPUTED (0.9 × the sum of
-     the component prices) so it always tracks the catalogue — today 3303 ACU
-     (3670 − 10%). */
+  /* Lender Pack — every document a lender asks for, generated together in one
+     click. The bundle is charged once (no discount — the full catalogue sum);
+     each component then generates under that PREPAID credit (nothing is free).
+     Component doc types (the 'export' component is priced as the excel_model).
+     Price is COMPUTED as the exact sum of the component prices so it always
+     tracks the catalogue — today 3670 ACU. */
   var LENDER_PACK = ['gtm', 'validation', 'forecast', 'pnl', 'riskmap', 'bizplan', 'execution', 'pitch', 'export'];
-  var LENDER_PACK_DISCOUNT = 0.10;
+  var LENDER_PACK_DISCOUNT = 0; // no discount — the bundle is a one-click convenience at full price
   var _lpCostKey = function (c) { return c === 'export' ? 'excel_model' : c; };
   COSTS.lender_pack = Math.round((1 - LENDER_PACK_DISCOUNT) * LENDER_PACK.reduce(function (t, c) { return t + COSTS[_lpCostKey(c)]; }, 0));
 
