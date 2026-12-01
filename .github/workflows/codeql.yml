@@ -1,0 +1,38 @@
+name: CodeQL security analysis
+
+# Automated static security analysis (SAST). CodeQL reads the code semantically
+# and flags real vulnerability classes — injection, path traversal, unsafe
+# deserialization, auth mistakes, hard-coded credentials — on every push, every
+# PR, and weekly (to catch newly-published query updates against unchanged code).
+#
+# Results appear under the repo's Security → Code scanning tab.
+# NOTE: Code scanning is free on PUBLIC repositories. On a PRIVATE repo it needs
+# GitHub Advanced Security; if that isn't enabled this workflow will no-op/err —
+# enable it in Settings → Code security, or make the repo public, to use it.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays 03:17 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (JavaScript/TypeScript)
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v3

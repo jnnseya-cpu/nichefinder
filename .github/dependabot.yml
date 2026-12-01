@@ -1,0 +1,33 @@
+version: 2
+
+# Automated dependency bug/vulnerability fixing. Dependabot opens a pull request
+# whenever a dependency has a security advisory or a new version, grouped to keep
+# the noise low. Each PR is validated by CI (test suite + audit) before you merge,
+# and the VPS auto-deploy re-runs the suite and auto-rolls-back on a bad smoke —
+# so a dependency fix is applied automatically but can never ship broken.
+updates:
+  # Gateway runtime + dev dependencies.
+  - package-ecosystem: npm
+    directory: /backend/gateway
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - security
+    groups:
+      # One PR for all non-major updates — fewer, cleaner PRs to review.
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Keep the GitHub Actions used in CI patched too (actions are code that runs
+  # with repo permissions — a compromised action is a supply-chain risk).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+      - ci

@@ -1,0 +1,88 @@
+name: CI
+
+# Automated issue & bug detection on every push and pull request. A change that
+# breaks a test, introduces a known-vulnerable dependency, or commits a secret
+# fails here BEFORE it can be merged or deployed. The VPS auto-deploy re-runs the
+# same suite as a second gate and auto-rolls-back on a bad live smoke, so a
+# regression can neither merge nor stay live.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test suite (hermetic, mock AI)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/gateway/package-lock.json
+      - run: npm ci
+      # Hermetic: every store points at a throwaway path and no encryption key is
+      # present, so the suite can never read or write real data — the same
+      # isolation the VPS deploy uses.
+      - name: Run full test suite
+        env:
+          MOCK_AI: "1"
+          WALLET_STORE: ${{ runner.temp }}/wallets.json
+          AUTH_STORE: ${{ runner.temp }}/auth.json
+          REFERRALS_STORE: ${{ runner.temp }}/referrals.json
+          DOCS_STORE: ${{ runner.temp }}/docs.json
+          ARTICLES_STORE: ${{ runner.temp }}/articles.json
+          LEADS_STORE: ${{ runner.temp }}/leads.jsonl
+          AVATAR_STORE: ${{ runner.temp }}/avatars
+          BUNDLES_STORE: ${{ runner.temp }}/bundles.json
+          SEARCHES_STORE: ${{ runner.temp }}/searches.json
+          WALLET_DB: ${{ runner.temp }}/wallets.db
+          AUTH_DB: ${{ runner.temp }}/auth.db
+          REFERRALS_DB: ${{ runner.temp }}/referrals.db
+        run: npm test
+
+  audit:
+    name: Dependency vulnerability audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # Fail the build if any runtime dependency has a HIGH or CRITICAL advisory.
+      # Dependabot (see .github/dependabot.yml) opens the fix PRs automatically.
+      - name: npm audit (runtime deps, fail on high/critical)
+        run: npm audit --omit=dev --audit-level=high
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Dependency-free, high-confidence scan for LIVE secrets accidentally
+      # committed to tracked files. Test fixtures use clearly-fake values
+      # (sk_test_…, whsec_…, ab*32) which are excluded. A real hit fails the build.
+      - name: Scan tracked files for live secrets
+        run: |
+          set -euo pipefail
+          patterns='sk_live_[0-9A-Za-z]{16,}|rk_live_[0-9A-Za-z]{16,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH |)PRIVATE KEY-----|ghp_[0-9A-Za-z]{36}|xox[baprs]-[0-9A-Za-z-]{10,}|AIza[0-9A-Za-z_-]{35}'
+          # Scan committed files only; skip the lockfile and this workflow.
+          if git grep -nIE "$patterns" -- . ':!**/package-lock.json' ':!.github/workflows/ci.yml' ; then
+            echo "::error::Potential live secret found in a tracked file (see matches above). Remove it, rotate the key, and never commit secrets — use environment variables (see /etc/nichefinder.env)."
+            exit 1
+          fi
+          echo "No live secrets found in tracked files."
