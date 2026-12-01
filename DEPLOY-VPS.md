@@ -141,6 +141,13 @@ EnvironmentFile=/etc/nichefinder.env
 ExecStart=/usr/bin/node src/server.js
 Restart=always
 RestartSec=3
+# GRACEFUL DRAIN: on stop/restart the gateway finishes in-flight generations
+# (which can run minutes) before exiting, instead of killing them — this is what
+# stops "no results after a deploy". systemd must wait for that drain, so give it
+# a stop timeout at least as long as SHUTDOWN_DRAIN_MS (default 300s). Without
+# this, systemd SIGKILLs the drain at its 90s default and a long doc still dies.
+KillSignal=SIGTERM
+TimeoutStopSec=310
 # harden a little
 NoNewPrivileges=true
 ProtectSystem=full
@@ -148,6 +155,12 @@ ProtectSystem=full
 [Install]
 WantedBy=multi-user.target
 ```
+
+> **Apply this to an existing install:** add the `KillSignal` and
+> `TimeoutStopSec` lines above to `/etc/systemd/system/nichefinder.service`, then
+> `sudo systemctl daemon-reload`. No restart is needed for the setting to take
+> effect on the *next* stop/restart. (Optionally tune `SHUTDOWN_DRAIN_MS` in
+> `/etc/nichefinder.env`; keep `TimeoutStopSec` a little above it.)
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now nichefinder

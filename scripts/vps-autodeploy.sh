@@ -63,8 +63,18 @@ if ! ( cd backend/gateway && env -u WALLET_STORE_KEY \
 fi
 rm -rf "$TDATA"
 
-# Restart onto the new code.
-systemctl restart "$SERVICE"
+# Restart ONLY when the gateway's own code/deps or the shared economy changed.
+# The gateway serves frontend/ and shared/ from disk on every request, so a
+# frontend-only change is already live after the fast-forward merge — restarting
+# would needlessly kill in-flight generations (the "no results after a deploy"
+# bug). shared/ is imported into the gateway process AND served to the frontend,
+# so a shared change must restart to keep both sides on the same economy.
+if git diff --name-only "$LOCAL" "$REMOTE" | grep -qE '^(backend/gateway/(src/|package(-lock)?\.json)|shared/)'; then
+  echo "$(stamp) backend/shared changed — restarting $SERVICE (graceful drain lets active generations finish first)"
+  systemctl restart "$SERVICE"
+else
+  echo "$(stamp) frontend-only change — no restart (served live from disk); active generations untouched"
+fi
 
 # Gate 2 — SMOKE (post-restart): unit tests can pass while the LIVE service is
 # broken (bad env, crash-loop, a runtime-only regression). Probe the real running

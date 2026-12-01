@@ -462,7 +462,15 @@ function deliverReset(email, link) {
     .catch((e) => console.error(`[auth] reset email FAILED for ${email}: ${e.message} — reset link: ${link}`));
 }
 
+// Graceful-drain bookkeeping: track in-flight requests so a restart (deploy or
+// admin) lets active generations — which can run minutes — finish before the
+// process exits, instead of killing them mid-flight. See gracefulShutdown below.
+let draining = false;
+const inflight = new Set();
+
 const server = http.createServer(async (req, res) => {
+  inflight.add(res);
+  res.once('close', () => { inflight.delete(res); if (draining) maybeFinishDrain(); });
   // A request can arrive with a missing/empty Host header or a malformed
   // target (bare uptime probes, port scanners, misconfigured proxies). Parsing
   // it must never throw: an uncaught throw here rejects the async handler
@@ -1272,7 +1280,7 @@ const server = http.createServer(async (req, res) => {
     const s = adminOf();
     if (!s) return json(res, 403, { error: 'admin_required' });
     console.log(`[admin] ${s.email} requested a gateway restart to apply config`);
-    setTimeout(() => process.exit(0), 400); // respond first, then exit; supervisor restarts us
+    setTimeout(() => gracefulShutdown('admin-restart'), 400); // respond first, then drain in-flight work and exit; supervisor restarts us
     return json(res, 200, { restarting: true, message: 'Gateway is restarting to apply changes; it will be back in a few seconds.' });
   }
 
@@ -1808,6 +1816,40 @@ process.on('uncaughtException', (err) => {
 process.on('unhandledRejection', (reason) => {
   alertOps(`UNHANDLED REJECTION: ${reason && reason.message ? reason.message : reason}`);
 });
+
+// ---- Graceful shutdown: drain in-flight generations before exiting ----
+// A deploy or admin restart sends SIGTERM. Deep documents run for minutes, so an
+// immediate exit kills a user's generation (the "no results" after a deploy).
+// Instead: stop accepting new connections, let the active requests finish, then
+// exit. systemd must allow the time — set TimeoutStopSec on the unit to at least
+// SHUTDOWN_DRAIN_MS/1000 (see DEPLOY-VPS.md), or it SIGKILLs the drain early.
+const SHUTDOWN_DRAIN_MS = Number(process.env.SHUTDOWN_DRAIN_MS || 300000); // ≥ the longest generation
+let drainTimer = null;
+function maybeFinishDrain() {
+  if (draining && inflight.size === 0) {
+    console.log('[gateway] drain complete — all in-flight requests finished, exiting');
+    if (drainTimer) clearTimeout(drainTimer);
+    process.exit(0);
+  }
+}
+function gracefulShutdown(signal) {
+  if (draining) return;
+  draining = true;
+  console.log(`[gateway] ${signal} — draining ${inflight.size} in-flight request(s) (up to ${SHUTDOWN_DRAIN_MS}ms) before exit`);
+  // Stop accepting new connections; close idle keep-alive sockets so they don't
+  // hold the server open, while active requests keep running to completion.
+  try { server.close(() => { console.log('[gateway] server closed'); process.exit(0); }); } catch {}
+  try { if (server.closeIdleConnections) server.closeIdleConnections(); } catch {}
+  // Hard cap so a stuck request can't block the restart forever.
+  drainTimer = setTimeout(() => {
+    console.warn(`[gateway] drain timeout — ${inflight.size} request(s) still active, exiting anyway`);
+    process.exit(0);
+  }, SHUTDOWN_DRAIN_MS);
+  drainTimer.unref();
+  maybeFinishDrain(); // exit immediately if nothing is in flight
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 server.listen(config.port, () => {
   console.log(`[gateway] listening on :${config.port} (mock=${config.mock}) providers=${availableProviders().join(',') || 'none'}`);
