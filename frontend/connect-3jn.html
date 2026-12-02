@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Connect your 3JN Fund raise — Niche Finder</title>
+<script src="nf-config.js"></script>
+<script src="nf-auth.js"></script>
+<style>
+  :root{ --bg:#070B14; --panel:#0E1626; --line:rgba(255,255,255,.12); --text:#E8ECF4; --muted:#8A93A5; --gold:#E8A61A; --gold-bright:#FFC53D; --teal:#3FA79B; --red:#C4604F; }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .card{width:100%;max-width:520px;background:linear-gradient(170deg,rgba(232,166,26,.06),rgba(14,22,38,.6));border:1px solid var(--line);border-radius:16px;padding:30px 26px}
+  .badge{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.6rem;letter-spacing:.18em;color:var(--gold-bright);text-transform:uppercase}
+  h1{font-size:1.4rem;margin:10px 0 6px;font-weight:650}
+  p{color:var(--muted);line-height:1.55;font-size:.92rem;margin:8px 0}
+  .spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.12);border-top-color:var(--gold);animation:sp .8s linear infinite;margin:18px 0}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .rz{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:16px 0;background:rgba(7,11,20,.5)}
+  .rz b{color:var(--text)} .rz .k{font-size:.72rem;color:var(--muted)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;padding:12px 18px;font-size:.92rem;font-weight:600;cursor:pointer;border:1px solid var(--gold);background:linear-gradient(135deg,var(--gold),var(--gold-bright));color:#241A02;text-decoration:none}
+  .btn.ghost{background:transparent;color:var(--text);border-color:var(--line)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+  .err{color:var(--red)} .ok{color:var(--teal)}
+  a{color:var(--gold-bright)}
+</style>
+</head>
+<body>
+<main class="card" role="status" aria-live="polite">
+  <div class="badge">★ 3JN Fund</div>
+  <h1 id="h">Connecting your 3JN Fund raise…</h1>
+  <div id="body"><div class="spin"></div><p>One moment — we're linking your funded raise to Niche Finder.</p></div>
+</main>
+<script>
+(function(){
+  var H = document.getElementById('h'), B = document.getElementById('body');
+  function base(){ return (window.NF_GATEWAY_URL || '').replace(/\/$/, ''); }
+  function api(path, opts){
+    return fetch(base() + path, Object.assign({ credentials: 'include',
+      headers: Object.assign({ 'content-type': 'application/json' }, (window.NF_AUTH ? NF_AUTH.authHeader() : {})) }, opts || {}));
+  }
+  function esc(s){ var d = document.createElement('div'); d.textContent = String(s == null ? '' : s); return d.innerHTML; }
+  function signedIn(){ return !!(window.NF_AUTH && NF_AUTH.isLoggedIn()); }
+
+  function fail(title, msg, retry){
+    H.textContent = title;
+    B.innerHTML = '<p class="err">' + esc(msg) + '</p><div class="row">' +
+      (retry ? '<a class="btn" href="connect-3jn.html">Try again</a>' : '') +
+      '<a class="btn ghost" href="dashboard.html">Go to dashboard</a></div>';
+  }
+  function working(title, msg){ H.textContent = title; B.innerHTML = '<div class="spin"></div><p>' + esc(msg || '') + '</p>'; }
+
+  // Load the imported venture and open it in the Build Hub.
+  function openVenture(resp){
+    try { localStorage.setItem('nf_active_project', JSON.stringify(resp.project)); } catch(e){}
+    H.textContent = 'Connected ✓';
+    B.innerHTML = '<p class="ok">Your 3JN Fund raise is connected. Opening your venture…</p>';
+    setTimeout(function(){ location.href = 'project.html'; }, 700);
+  }
+
+  // Map a server error body to a friendly line.
+  function msgFor(d){ return (d && (d.message || d.error)) || 'Something went wrong. Please try again.'; }
+
+  function complete(payload){
+    working('Importing your raise…', 'Reading the latest figures from 3JN Fund.');
+    api('/v1/connect/3jnfund/complete', { method: 'POST', body: JSON.stringify(payload || {}) })
+      .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, status: r.status, d: d }; }); })
+      .then(function(res){
+        if (res.ok && res.d.ok) return openVenture(res.d);
+        if (res.status === 401){ stashNote(); location.href = 'account.html?next=connect-3jn.html'; return; }
+        fail('We could not connect that raise', msgFor(res.d), res.status === 404 || res.status === 410);
+      })
+      .catch(function(){ fail('Connection problem', 'We could not reach Niche Finder. Please try again.', true); });
+  }
+
+  function stashNote(){ /* the handoff is already held server-side behind an httpOnly cookie */ }
+
+  // Flow B: show what they're connecting, then confirm before importing.
+  function previewAndConfirm(){
+    working('Confirm your connection', 'Checking your 3JN Fund raise…');
+    api('/v1/connect/3jnfund/preview', { method: 'POST', body: '{}' })
+      .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, status: r.status, d: d }; }); })
+      .then(function(res){
+        if (!res.ok){
+          if (res.status === 400) return done(); // nothing stashed — not in a connect flow
+          return fail('We could not read that raise', msgFor(res.d), true);
+        }
+        var d = res.d;
+        H.textContent = 'Connect this 3JN Fund raise?';
+        B.innerHTML =
+          '<div class="rz"><div class="k">RAISE</div><b>' + esc(d.businessName || 'Your funded venture') + '</b>' +
+          (d.sector || d.country ? '<div class="k" style="margin-top:4px">' + esc([d.sector, d.country].filter(Boolean).join(' · ')) + '</div>' : '') +
+          (d.raised ? '<div class="k" style="margin-top:6px">Raised ' + esc(d.currency || 'USD') + ' ' + Number(d.raised).toLocaleString('en-US') + ' · ' + esc(d.dealType === 'revenue_share' ? 'Revenue-share' : 'Equity') + '</div>' : '') +
+          '</div>' +
+          '<p>This links your funded raise to <b>this Niche Finder account</b> and fills in a venture from it. Niche Finder\'s tools use your own credits, as usual — connecting is free.</p>' +
+          '<div class="row"><button class="btn" id="go">Connect this raise</button><a class="btn ghost" href="dashboard.html">Not now</a></div>';
+        document.getElementById('go').addEventListener('click', function(){ complete({}); });
+      })
+      .catch(function(){ fail('Connection problem', 'We could not reach Niche Finder. Please try again.', true); });
+  }
+
+  function done(){
+    H.textContent = 'Nothing to connect';
+    B.innerHTML = '<p>Start a connection from your 3JN Fund dashboard, or from Niche Finder.</p><div class="row"><a class="btn ghost" href="dashboard.html">Go to dashboard</a></div>';
+  }
+
+  // ---- entry ----
+  var q = new URLSearchParams(location.search);
+  var from = q.get('from'), handoff = q.get('handoff'), state = q.get('state'), error = q.get('error');
+  // Strip the token/state from the visible URL immediately (never leave them on screen or in history).
+  if (handoff || state || error) { try { history.replaceState({}, document.title, location.pathname); } catch(e){} }
+
+  if (error === 'access_denied'){
+    H.textContent = 'Connection cancelled';
+    B.innerHTML = '<p>You cancelled connecting your 3JN Fund raise. You can try again any time.</p><div class="row"><a class="btn" href="connect-3jn.html">Try again</a><a class="btn ghost" href="dashboard.html">Dashboard</a></div>';
+  } else if (handoff && state){
+    // Flow A — signed-in founder returning from 3JN with a CSRF state.
+    if (signedIn()) complete({ handoff: handoff, state: state });
+    else { // edge: session lost — stash and send to sign-in, then resume
+      api('/v1/connect/3jnfund/stash', { method: 'POST', body: JSON.stringify({ handoff: handoff }) })
+        .finally(function(){ location.href = 'account.html?next=connect-3jn.html'; });
+    }
+  } else if (handoff){
+    // Flow B — arrival from 3JN with no state: stash the token, then sign in / confirm.
+    working('Connecting your 3JN Fund raise…', 'Securing your connection…');
+    api('/v1/connect/3jnfund/stash', { method: 'POST', body: JSON.stringify({ handoff: handoff }) })
+      .then(function(r){ return r.ok; })
+      .then(function(ok){
+        if (!ok) return fail('We could not start the connection', 'Please connect again from 3JN Fund.', true);
+        if (signedIn()) previewAndConfirm();
+        else location.href = 'account.html?next=connect-3jn.html';
+      })
+      .catch(function(){ fail('Connection problem', 'We could not reach Niche Finder. Please try again.', true); });
+  } else {
+    // No params — likely returning after sign-in (Flow B), the token is stashed server-side.
+    if (signedIn()) previewAndConfirm();
+    else done();
+  }
+})();
+</script>
+</body>
+</html>

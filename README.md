@@ -58,3 +58,29 @@ We view our platform's intelligence as a powerful co-pilot, not a replacement fo
 ## Who We Serve
 
 Niche Finder is designed for ambitious entrepreneurs, early-stage founders, startup incubators, and angel investors who need a structured, data-driven approach to identifying and validating new ventures.
+
+## Connect your 3JN Fund raise
+
+Founders whose raise reached its goal on [3JN Fund](https://www.3jncrowdfunding.com)
+can connect it to Niche Finder and start with their funded business already
+filled in — go-to-market, set-up, pricing, margins, the 3-year model and risks to
+pressure-test — paid with their own Niche Finder credits as usual (connecting and
+refreshing are free).
+
+- **Two ways to connect.** From Niche Finder (a signed-in founder clicks *Connect
+  your 3JN Fund raise* on the Command Center), or from 3JN Fund (which sends the
+  founder to our callback).
+- **Callback path:** `https://nichefinderhq.com/connect/3jnfund/callback` — set
+  this as 3JN Fund's `NICHEFINDER_URL`. (It serves `frontend/connect-3jn.html`.)
+- **Server-only key.** The raise is read server-side with the shared secret
+  `NICHEFINDER_API_KEY`; the key is never sent to the browser, put in a URL, or
+  logged. The handoff token is held server-side (httpOnly cookie / session),
+  stripped from the URL, never signs anyone in, and is stored encrypted at rest.
+- **One venture per raise** (matched on the raise's `projectId`); reconnecting
+  updates it. *Refresh from 3JN Fund* and a daily background refresh pull the
+  latest figures; if the founder disconnects on 3JN Fund the venture is marked
+  disconnected and their own work is kept.
+- **Config:** `NICHEFINDER_API_KEY` (shared secret, set the same value on both
+  platforms — `openssl rand -base64 48`), `THREEJN_API_URL`
+  (default `https://www.3jncrowdfunding.com`), `PUBLIC_BASE_URL`
+  (default `https://nichefinderhq.com`). See DEPLOY-VPS.md.

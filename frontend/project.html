@@ -350,6 +350,19 @@
 
   <div class="tabpane on" id="pane-analysis">
   <div class="wrap" style="padding-top:26px">
+    <div id="threejnPanel" style="display:none;margin-bottom:18px;padding:14px 18px;border:1px solid var(--gold-dim,rgba(232,166,26,.4));border-radius:12px;background:linear-gradient(135deg,rgba(232,166,26,.1),rgba(107,92,165,.08))">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
+        <div>
+          <div style="font-family:var(--mono,ui-monospace);font-size:.6rem;letter-spacing:.16em;color:var(--gold-bright)">★ 3JN FUND</div>
+          <div id="tjnHead" style="font-weight:650;margin-top:3px">Connected to your 3JN Fund raise</div>
+          <div id="tjnSub" style="font-size:.8rem;color:var(--muted);margin-top:2px"></div>
+        </div>
+        <div style="display:flex;gap:9px;flex-wrap:wrap">
+          <a id="tjnRaise" class="btn" target="_blank" rel="noopener" style="display:none">View raise ↗</a>
+          <button id="tjnRefresh" class="btn gold" type="button">Refresh from 3JN Fund</button>
+        </div>
+      </div>
+    </div>
     <section class="brief" id="aiBrief">
       <div class="brief-head">
         <h2>Operating Brief</h2>
@@ -1192,6 +1205,39 @@
         pill.parentNode.insertBefore(badge, pill.nextSibling);
       }
     } catch(e){}
+  })();
+
+  /* ---------- 3JN Fund connection panel (only for a connected raise) ---------- */
+  (function render3jn(){
+    var tj = project.threejn;
+    var panel = document.getElementById('threejnPanel');
+    if (!panel || !tj || tj.source !== '3jnfund') return;
+    panel.style.display = '';
+    var head = document.getElementById('tjnHead'), sub = document.getElementById('tjnSub');
+    var raiseLink = document.getElementById('tjnRaise'), refreshBtn = document.getElementById('tjnRefresh');
+    var disconnected = tj.status === 'disconnected';
+    head.textContent = disconnected ? 'Disconnected from 3JN Fund' : 'Connected to your 3JN Fund raise';
+    var bits = [];
+    if (tj.raised) bits.push('Raised ' + (tj.currency || 'USD') + ' ' + Number(tj.raised).toLocaleString('en-US'));
+    if (tj.dealType) bits.push(tj.dealType === 'revenue_share' ? 'Revenue-share' : 'Equity-funded');
+    if (disconnected) bits.push('your work is kept');
+    sub.textContent = bits.join(' · ');
+    if (tj.raisePage && /^https?:\/\//.test(tj.raisePage)) { raiseLink.href = tj.raisePage; raiseLink.style.display = ''; }
+    if (disconnected) { refreshBtn.style.display = 'none'; return; }
+    refreshBtn.addEventListener('click', function(){
+      var baseUrl = (window.NF_GATEWAY_URL || '').replace(/\/$/, ''); var label = refreshBtn.textContent;
+      refreshBtn.disabled = true; refreshBtn.textContent = 'Refreshing…';
+      fetch(baseUrl + '/v1/connect/3jnfund/refresh', { method: 'POST', credentials: 'include',
+        headers: Object.assign({ 'content-type': 'application/json' }, (window.NF_AUTH ? NF_AUTH.authHeader() : {})), body: JSON.stringify({ projectId: tj.projectId }) })
+        .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+        .then(function(res){
+          if (res.ok && res.d.status === 'disconnected'){ head.textContent = 'Disconnected from 3JN Fund'; sub.textContent = 'Your work is kept.'; refreshBtn.style.display = 'none'; return; }
+          if (res.ok && res.d.project){ try { localStorage.setItem('nf_active_project', JSON.stringify(res.d.project)); } catch(e){} location.reload(); return; }
+          refreshBtn.disabled = false; refreshBtn.textContent = label;
+          showToast('<b>Refresh failed.</b> ' + esc((res.d && (res.d.message || res.d.error)) || 'Please try again.'));
+        })
+        .catch(function(){ refreshBtn.disabled = false; refreshBtn.textContent = label; showToast('<b>Network error.</b> Could not refresh from 3JN Fund.'); });
+    });
   })();
 
   /* ---------- Founder/Business Fit: the fit axis (shown only when assessed) ---------- */

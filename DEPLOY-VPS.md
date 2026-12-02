@@ -80,6 +80,17 @@ SMTP_PASS=REPLACE_WITH_MAILBOX_PASSWORD
 SMTP_FROM=Niche Finder <contact@nichefinderhq.com>
 # where contact-form submissions are emailed (defaults to SMTP_USER)
 CONTACT_INBOX=contact@nichefinderhq.com
+# 3JN Fund connection — let founders whose raise reached its goal connect it.
+#   NICHEFINDER_API_KEY is the SHARED SECRET: generate ONCE and set the SAME value
+#   here AND on 3JN Fund (their NICHEFINDER_API_KEY). Server-only — never in the
+#   browser, a URL, or logs.   generate:  openssl rand -base64 48
+NICHEFINDER_API_KEY=REPLACE_WITH_SHARED_SECRET
+# 3JN Fund base URL (default is production; override only for staging/testing)
+THREEJN_API_URL=https://www.3jncrowdfunding.com
+# Public origin used to build the OAuth-style return_to (must be https on
+# nichefinderhq.com or a subdomain, or 3JN Fund refuses it). Defaults to
+# https://nichefinderhq.com if unset.
+PUBLIC_BASE_URL=https://nichefinderhq.com
 # marketing / measurement (all optional — features stay inert until set)
 #   Meta Conversions API (server-side pixel): Events Manager → Conversions API
 META_CAPI_TOKEN=

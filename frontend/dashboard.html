@@ -205,6 +205,15 @@
       <a class="btn gold" href="search.html">Start OS Search</a>
     </div>
 
+    <div id="connect3jn" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:14px 0 0;padding:14px 18px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(135deg,rgba(232,166,26,.1),rgba(107,92,165,.08))">
+      <div>
+        <div style="font-family:ui-monospace,Menlo,monospace;font-size:.6rem;letter-spacing:.16em;color:var(--gold-bright)">★ 3JN FUND</div>
+        <div style="font-weight:650;margin-top:3px">Raised your round on 3JN Fund?</div>
+        <div style="font-size:.82rem;color:var(--muted);margin-top:2px;max-width:46ch">Connect your funded raise and start with go-to-market, business set-up, pricing and the 3-year model already filled in — using your own Niche Finder credits, as usual.</div>
+      </div>
+      <button class="btn gold" id="connect3jnBtn">Connect your 3JN Fund raise</button>
+    </div>
+
     <div class="grid stats">
       <div class="tile" style="--tc:var(--gold)">
         <div class="k">Wallet Balance</div>
@@ -639,5 +648,22 @@
 })();
 </script>
 <script src="nf-consent.js" defer></script>
+<script>/* Connect your 3JN Fund raise (flow A) */(function(){
+  var btn = document.getElementById('connect3jnBtn'); if (!btn) return;
+  btn.addEventListener('click', function(){
+    if (window.NF_AUTH && !NF_AUTH.isLoggedIn()){ location.href = 'account.html?next=dashboard.html'; return; }
+    var baseUrl = (window.NF_GATEWAY_URL || '').replace(/\/$/, '');
+    var label = btn.textContent; btn.disabled = true; btn.textContent = 'Connecting…';
+    fetch(baseUrl + '/v1/connect/3jnfund/start', { method: 'POST', credentials: 'include',
+      headers: Object.assign({ 'content-type': 'application/json' }, (window.NF_AUTH ? NF_AUTH.authHeader() : {})), body: '{}' })
+      .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+      .then(function(res){
+        if (res.ok && res.d.redirectUrl){ location.href = res.d.redirectUrl; return; }
+        btn.disabled = false; btn.textContent = label;
+        alert((res.d && (res.d.message || res.d.error)) || 'Could not start the 3JN Fund connection. Please try again shortly.');
+      })
+      .catch(function(){ btn.disabled = false; btn.textContent = label; alert('Could not reach Niche Finder. Please try again.'); });
+  });
+})();</script>
 </body>
 </html>

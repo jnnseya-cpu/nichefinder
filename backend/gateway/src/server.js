@@ -19,6 +19,8 @@ import { summaryFor as referralSummary, listPartners, deleteUserData as deleteRe
 import { saveDoc, getDoc, listDocs, deleteUserDocs } from './docstore.js';
 import { saveSearchRun, listSearchRuns, getSearchRun, deleteUserSearches } from './searchstore.js';
 import { grantBundle, consumeBundleComponent, refundBundleComponent, deleteUserBundles } from './bundlestore.js';
+import { readRaisePack, projectFromPack, threejnConfigured } from './threejn.js';
+import { saveConnection, listConnections, getVenture, getConnectionToken, updateVenture, markDisconnected, deleteUserConnections, _allConnectionsForRefresh } from './connectstore.js';
 import { issueChallenge, verifyChallenge } from './human.js';
 import { signup, login, logout, sessionFor, requestReset, resetPassword, listUsers, resolveUserId, emailForUserId, setRole, setDisabled, userByEmail, updateProfile, setMedia, changePassword, deleteAccount } from './auth.js';
 import { sendMail, mailConfigured } from './mailer.js';
@@ -319,6 +321,8 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
 function serveStatic(req, res, url) {
   let p = decodeURIComponent(url.pathname);
   if (p === '/' || p === '') p = '/frontend/index.html';
+  // Clean URL for the 3JN Fund connect callback (both connect flows land here).
+  if (p === '/connect/3jnfund/callback' || p === '/connect/3jnfund/callback/') p = '/frontend/connect-3jn.html';
   // Clean public URLs: a visitor lands on "/" and the pages use relative links
   // (search.html, nf-config.js, robots.txt). Map any bare top-level request into
   // /frontend so those links resolve — /shared stays addressable as authored.
@@ -436,6 +440,79 @@ function readBody(req) {
 function bearer(req) {
   const m = /^Bearer\s+(.+)$/i.exec(req.headers['authorization'] || '');
   return m ? m[1].trim() : null;
+}
+
+// The signed-in account for a request, or null. (Bearer session → {userId,email}.)
+function signedInUser(req) {
+  const sess = sessionFor(bearer(req));
+  return sess && sess.userId ? { userId: sess.userId, email: sess.email } : null;
+}
+
+// ---- 3JN Fund connect flows: short-lived, server-side CSRF/handoff state ----
+// The handoff token and the CSRF state live ONLY on the server, referenced by an
+// opaque, httpOnly cookie id — never in a readable cookie, never in client JS.
+// In-memory with a TTL: if the process restarts mid-connect the founder simply
+// reconnects (the flow is seconds long). A periodic sweep drops expired entries.
+const connectFlows = new Map(); // flowId -> { state?, userId?, handoff?, exp }
+const CONNECT_FLOW_TTL_MS = 15 * 60 * 1000;
+function newConnectFlow(data) {
+  const id = crypto.randomBytes(18).toString('base64url');
+  connectFlows.set(id, { ...data, exp: Date.now() + CONNECT_FLOW_TTL_MS });
+  return id;
+}
+function getConnectFlow(id) {
+  if (!id) return null;
+  const f = connectFlows.get(id);
+  if (!f) return null;
+  if (f.exp < Date.now()) { connectFlows.delete(id); return null; }
+  return f;
+}
+setInterval(() => { const now = Date.now(); for (const [k, v] of connectFlows) if (v.exp < now) connectFlows.delete(k); }, 60000).unref();
+
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) { try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch { /* skip */ } }
+  }
+  return out;
+}
+const FLOW_COOKIE = 'nf3jn_flow';
+function setFlowCookie(res, flowId) { res.setHeader('Set-Cookie', `${FLOW_COOKIE}=${encodeURIComponent(flowId)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=900`); }
+function clearFlowCookie(res) { res.setHeader('Set-Cookie', `${FLOW_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`); }
+
+// return_to / 3JN base, with the https + nichefinderhq.com rule the partner enforces.
+const PUBLIC_BASE = () => (process.env.PUBLIC_BASE_URL || 'https://nichefinderhq.com').replace(/\/+$/, '');
+const THREEJN_BASE = () => (process.env.THREEJN_API_URL || 'https://www.3jncrowdfunding.com').replace(/\/+$/, '');
+const CONNECT_CALLBACK_PATH = '/connect/3jnfund/callback';
+
+// Daily background refresh: re-read each connected raise for the latest figures,
+// gently (sequential, spaced). A 410 (disconnected/expired) marks the venture
+// disconnected and keeps the founder's own work. Best-effort — never throws.
+async function refreshAllConnections() {
+  if (!threejnConfigured()) return;
+  let pairs = [];
+  try { pairs = _allConnectionsForRefresh(); } catch { return; }
+  for (const { user, projectId } of pairs) {
+    try {
+      const token = getConnectionToken({ user, projectId });
+      if (!token) continue;
+      let pack;
+      try { pack = await readRaisePack(token); }
+      catch (e) {
+        if (e && (e.code === 'threejn_disconnected' || e.code === 'threejn_expired' || e.code === 'threejn_not_found')) markDisconnected({ user, projectId });
+        continue; // transient errors: leave as-is, try again tomorrow
+      }
+      updateVenture({ user, projectId, project: projectFromPack(pack) });
+    } catch { /* keep going */ }
+    await new Promise((r) => setTimeout(r, 400)); // be gentle to the partner API
+  }
+}
+function startConnectRefreshScheduler() {
+  if (process.env.CONNECT_REFRESH !== '0') {
+    const DAY = 24 * 60 * 60 * 1000;
+    setTimeout(() => { refreshAllConnections().catch(() => {}); setInterval(() => refreshAllConnections().catch(() => {}), DAY).unref(); }, 10 * 60 * 1000).unref();
+  }
 }
 
 // Password-reset delivery. Sends via the operator's own mail host (SMTP_*) when
@@ -664,6 +741,135 @@ const server = http.createServer(async (req, res) => {
       const run = getSearchRun({ user, id: url.searchParams.get('id') });
       if (!run) return json(res, 404, { error: 'not_found' });
       return json(res, 200, run);
+    } catch (err) { return handleError(res, err); }
+  }
+
+  // ============================ 3JN Fund connection ============================
+  // Connect a founder's FUNDED raise from 3JN Fund and start a Niche Finder
+  // venture from it. The shared key (NICHEFINDER_API_KEY) is used ONLY server-side
+  // (threejn.js) — never sent to the browser, never in a URL, never logged. All
+  // Niche Finder work on the venture still spends the founder's own ACUs;
+  // connecting and refreshing from 3JN is free.
+
+  // Flow A start (signed-in founder): mint a CSRF `state`, keep it server-side
+  // behind an httpOnly cookie, and return the 3JN redirect URL.
+  if (req.method === 'POST' && url.pathname === '/v1/connect/3jnfund/start') {
+    try {
+      const me = signedInUser(req);
+      if (!me) return json(res, 401, { error: 'auth_required', message: 'Please sign in to connect your 3JN Fund raise.' });
+      if (!threejnConfigured()) return json(res, 503, { error: 'threejn_unconfigured', message: '3JN Fund connection is not set up yet. Please try again shortly.' });
+      const state = crypto.randomBytes(18).toString('base64url');
+      setFlowCookie(res, newConnectFlow({ state, userId: me.userId }));
+      const returnTo = `${PUBLIC_BASE()}${CONNECT_CALLBACK_PATH}`;
+      const redirectUrl = `${THREEJN_BASE()}/connect/nichefinder?return_to=${encodeURIComponent(returnTo)}&state=${encodeURIComponent(state)}`;
+      return json(res, 200, { redirectUrl });
+    } catch (err) { return handleError(res, err); }
+  }
+
+  // Flow B stash (arrival from 3JN, no state): move the handoff token server-side
+  // behind the httpOnly cookie so the client can strip it from the URL and the
+  // founder can sign in / confirm — the token is never readable and never signs in.
+  if (req.method === 'POST' && url.pathname === '/v1/connect/3jnfund/stash') {
+    try {
+      let body; try { body = JSON.parse(await readBody(req) || '{}'); } catch { throw new GatewayError('Body must be valid JSON.', { status: 400, code: 'invalid_json' }); }
+      const handoff = typeof body.handoff === 'string' ? body.handoff : '';
+      if (!handoff || handoff.length > 4096) return json(res, 400, { error: 'bad_handoff', message: 'Missing connection token.' });
+      setFlowCookie(res, newConnectFlow({ handoff }));
+      return json(res, 200, { ok: true });
+    } catch (err) { return handleError(res, err); }
+  }
+
+  // Preview (flow B): read the stashed raise server-side and return a SAFE summary
+  // (no token) so the founder can confirm WHICH raise before importing.
+  if (req.method === 'POST' && url.pathname === '/v1/connect/3jnfund/preview') {
+    try {
+      const me = signedInUser(req);
+      if (!me) return json(res, 401, { error: 'auth_required', message: 'Please sign in to connect your 3JN Fund raise.' });
+      const flow = getConnectFlow(parseCookies(req)[FLOW_COOKIE]);
+      if (!flow || !flow.handoff) return json(res, 400, { error: 'no_handoff', message: 'This connection was not found. Please connect again from 3JN Fund.' });
+      let pack; try { pack = await readRaisePack(flow.handoff); } catch (e) { return handleError(res, e); }
+      return json(res, 200, { businessName: pack.business.name, sector: pack.business.sector, country: pack.business.country,
+        raised: pack.raise.raised, currency: pack.raise.currency, dealType: pack.raise.dealType, founderName: pack.founder.name, raisePage: pack.business.raisePage });
+    } catch (err) { return handleError(res, err); }
+  }
+
+  // Complete the connect (both flows): read the raise server-side with the token,
+  // build the venture, and link it to the SIGNED-IN account. Never signs anyone in.
+  if (req.method === 'POST' && url.pathname === '/v1/connect/3jnfund/complete') {
+    try {
+      const me = signedInUser(req);
+      if (!me) return json(res, 401, { error: 'auth_required', message: 'Please sign in to connect your 3JN Fund raise.' });
+      let body; try { body = JSON.parse(await readBody(req) || '{}'); } catch { throw new GatewayError('Body must be valid JSON.', { status: 400, code: 'invalid_json' }); }
+      const cookies = parseCookies(req);
+      const flow = getConnectFlow(cookies[FLOW_COOKIE]);
+      let handoff;
+      if (typeof body.state === 'string' && body.state) {
+        // Flow A: state must match the server flow AND belong to this sign-in (CSRF).
+        if (!flow || flow.state !== body.state) return json(res, 403, { error: 'bad_state', message: 'This connection could not be verified. Please connect again.' });
+        if (flow.userId && flow.userId !== me.userId) return json(res, 403, { error: 'bad_state', message: 'This connection belongs to a different sign-in. Please connect again.' });
+        handoff = typeof body.handoff === 'string' ? body.handoff : '';
+        if (!handoff) return json(res, 400, { error: 'bad_handoff', message: 'Missing connection token. Please connect again from 3JN Fund.' });
+      } else {
+        // Flow B: use the stashed handoff.
+        if (!flow || !flow.handoff) return json(res, 400, { error: 'no_handoff', message: 'This connection was not found. Please connect again from 3JN Fund.' });
+        handoff = flow.handoff;
+      }
+      let pack;
+      try { pack = await readRaisePack(handoff); }
+      catch (e) {
+        if (e && e.code === 'threejn_key_rejected') console.error('[3jnfund] handoff read rejected (401) — check NICHEFINDER_API_KEY on both platforms');
+        return handleError(res, e); // typed status/codes per the 3JN status table
+      }
+      const project = projectFromPack(pack);
+      const view = saveConnection({ user: me.userId, projectId: pack.projectId, token: handoff, project, founderEmail: me.email });
+      connectFlows.delete(cookies[FLOW_COOKIE]); clearFlowCookie(res);
+      console.log(`[3jnfund] connected raise project=${String(pack.projectId).slice(0, 40)} venture=${project.id} user=${me.userId.slice(-8)}`);
+      return json(res, 200, { ok: true, ...view, project });
+    } catch (err) { return handleError(res, err); }
+  }
+
+  // List a founder's connected ventures (no tokens).
+  if (method === 'GET' && url.pathname === '/v1/connect/3jnfund/ventures') {
+    try {
+      const me = signedInUser(req);
+      if (!me) return json(res, 401, { error: 'auth_required' });
+      return json(res, 200, { ventures: listConnections({ user: me.userId }) });
+    } catch (err) { return handleError(res, err); }
+  }
+
+  // The full venture (nf_active_project) to load into the client.
+  if (method === 'GET' && url.pathname === '/v1/connect/3jnfund/venture') {
+    try {
+      const me = signedInUser(req);
+      if (!me) return json(res, 401, { error: 'auth_required' });
+      const v = getVenture({ user: me.userId, projectId: url.searchParams.get('projectId') });
+      if (!v) return json(res, 404, { error: 'not_found' });
+      return json(res, 200, v);
+    } catch (err) { return handleError(res, err); }
+  }
+
+  // Refresh from 3JN Fund — re-read the raise for the latest figures. Free. On a
+  // 410 (founder disconnected / expired) mark it disconnected and keep their work.
+  if (req.method === 'POST' && url.pathname === '/v1/connect/3jnfund/refresh') {
+    try {
+      const me = signedInUser(req);
+      if (!me) return json(res, 401, { error: 'auth_required' });
+      let body; try { body = JSON.parse(await readBody(req) || '{}'); } catch { throw new GatewayError('Body must be valid JSON.', { status: 400, code: 'invalid_json' }); }
+      const projectId = typeof body.projectId === 'string' ? body.projectId : '';
+      const token = getConnectionToken({ user: me.userId, projectId });
+      if (!token) return json(res, 404, { error: 'not_connected', message: 'This venture is not connected to 3JN Fund.' });
+      let pack;
+      try { pack = await readRaisePack(token); }
+      catch (e) {
+        if (e && (e.code === 'threejn_disconnected' || e.code === 'threejn_expired' || e.code === 'threejn_not_found')) {
+          const v = markDisconnected({ user: me.userId, projectId });
+          return json(res, 200, { ok: true, status: 'disconnected', reason: e.code, ...(v || {}) });
+        }
+        return handleError(res, e);
+      }
+      const project = projectFromPack(pack);
+      const view = updateVenture({ user: me.userId, projectId, project });
+      return json(res, 200, { ok: true, ...(view || {}), project });
     } catch (err) { return handleError(res, err); }
   }
 
@@ -1014,6 +1220,7 @@ const server = http.createServer(async (req, res) => {
       try { deleteUserDocs(r.userId); } catch (e) { console.error('[delete] docs:', e.message); }
       try { deleteUserSearches(r.userId); } catch (e) { console.error('[delete] searches:', e.message); }
       try { deleteUserBundles(r.userId); } catch (e) { console.error('[delete] bundles:', e.message); }
+      try { deleteUserConnections(r.userId); } catch (e) { console.error('[delete] connections:', e.message); }
       try { deleteReferralData(r.userId); } catch (e) { console.error('[delete] referrals:', e.message); }
       return json(res, 200, { ok: true });
     } catch (err) { return handleError(res, err); }
@@ -1858,6 +2065,7 @@ server.listen(config.port, () => {
   // operator approval. Opt out with TRENDS_AUTOPILOT=0.
   trends.startTrendsScheduler();
   startNewsletterScheduler();
+  startConnectRefreshScheduler();
   // A startup ping after a restart is a useful "it's back" signal (and confirms
   // the webhook works). Quiet if generation has no provider — that's alert-worthy.
   if (!config.mock && availableProviders().length === 0) alertOps('started but NO AI PROVIDER KEY is set — generation will fail.');
