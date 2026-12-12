@@ -32,7 +32,9 @@ export async function readRaisePack(token) {
   const timer = setTimeout(() => ctrl.abort(), 15000);
   let res;
   try {
-    res = await fetch(url, { headers: { authorization: `Bearer ${key}`, accept: 'application/json' }, signal: ctrl.signal });
+    // redirect:'error' — this call carries the shared Bearer key; never let a
+    // surprise 3xx retarget the authenticated request to another host (SSRF).
+    res = await fetch(url, { headers: { authorization: `Bearer ${key}`, accept: 'application/json' }, signal: ctrl.signal, redirect: 'error' });
   } catch {
     throw new GatewayError('Could not reach 3JN Fund — please try again in a moment.', { status: 502, code: 'threejn_unreachable' });
   } finally {

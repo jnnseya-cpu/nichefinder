@@ -478,7 +478,7 @@
       var side = h.id
         ? '<div class="side"><a href="search.html?run=' + encodeURIComponent(h.id) + '" style="color:var(--gold-bright)">View results →</a><br>' + ago(h.ts) + '</div>'
         : '<div class="side">' + ago(h.ts) + '</div>';
-      return rowEl('<div class="tx"><b>' + esc(h.country) + ' · ' + esc(String(h.routing).toLowerCase().replace(/ /g, '_')) + '</b><p>Generated ' + h.count + ' niche ideas.' + (h.live ? ' (LIVE AI)' : ' (demo)') + '</p></div>' + side);
+      return rowEl('<div class="tx"><b>' + esc(h.country) + ' · ' + esc(String(h.routing).toLowerCase().replace(/ /g, '_')) + '</b><p>Generated ' + (Number(h.count) || 0) + ' niche ideas.' + (h.live ? ' (LIVE AI)' : ' (demo)') + '</p></div>' + side);
     }, 'No engine runs yet.');
   }
   renderHist(history);
@@ -503,7 +503,7 @@
   var REP_NAMES = { validation: 'Market Validation', forecast: '3-Year Forecast', pnl: '3-Year P&L', bizplan: 'Business Plan', pitch: 'Pitch Deck', riskmap: 'Risk Heatmap', export: 'Export Pack' };
   document.getElementById('repCount').textContent = reports.length + ' ASSETS';
   fill(document.getElementById('repList'), reports, function(r){
-    return rowEl('<span class="rtype" style="border:1px solid ' + (REP_COLORS[r.type] || 'var(--line-soft)') + ';color:' + (REP_COLORS[r.type] || 'var(--muted)') + '">' + (REP_NAMES[r.type] || r.type) + '</span>' +
+    return rowEl('<span class="rtype" style="border:1px solid ' + (REP_COLORS[r.type] || 'var(--line-soft)') + ';color:' + (REP_COLORS[r.type] || 'var(--muted)') + '">' + esc(REP_NAMES[r.type] || r.type) + '</span>' +
       '<div class="tx"><b>' + esc(r.title) + '</b><p>' + ago(r.ts) + '</p></div>' +
       '<div class="side"><a href="asset.html?type=' + esc(r.type) + '" style="color:var(--gold-bright)">View</a><br>HTML</div>');
   }, 'No generated assets yet — execute an engine in the Build Hub.');
@@ -511,7 +511,7 @@
   fill(document.getElementById('ledgerList'), ledger, function(l){
     var neg = l.amt < 0;
     return rowEl('<div class="tx"><b style="font-family:var(--mono);font-size:.72rem;letter-spacing:.08em">' + esc(l.t) + '</b><p>' + ago(l.ts) + ' · Synced</p></div>' +
-      '<div class="side"><span class="' + (neg ? 'amt-neg' : 'amt-pos') + '">' + (neg ? '' : '+') + l.amt + ' ACU</span></div>');
+      '<div class="side"><span class="' + (neg ? 'amt-neg' : 'amt-pos') + '">' + (neg ? '' : '+') + (Number(l.amt) || 0) + ' ACU</span></div>');
   }, 'Ledger is empty — every ACU movement lands here automatically.', 10);
 
   /* actions */

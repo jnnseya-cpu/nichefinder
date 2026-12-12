@@ -17,7 +17,14 @@ const MAX_PER_USER = 50;
 const ENCRYPTED = (() => { try { return encryptStore('probe').startsWith('NFE1:'); } catch { return false; } })();
 if (!ENCRYPTED) console.warn('[connectstore] WALLET_STORE_KEY not set — 3JN Fund tokens are NOT encrypted at rest. Set it before connecting real raises.');
 
-function packToken(token) { try { return encryptStore(token); } catch { return token; } }         // plaintext only in degraded (no-key) mode
+// NEVER persist the handoff token in plaintext. It is a live bearer credential
+// for re-reading the raise, so without encryption we DROP it (the initial import
+// still succeeds; only background/manual refresh is disabled until
+// WALLET_STORE_KEY is set) rather than writing a secret to disk in the clear.
+function packToken(token) {
+  if (!ENCRYPTED) return null;
+  try { return encryptStore(token); } catch { return null; }
+}
 function unpackToken(stored) {
   if (typeof stored !== 'string') return null;
   if (stored.startsWith('NFE1:')) { try { return decryptStore(stored); } catch { return null; } }
@@ -39,7 +46,12 @@ export function flushConnections() { if (timer) { clearTimeout(timer); timer = n
 export function _resetConnections() { store = { connections: {} }; }
 
 function requireCap(user) { if (!CAP_RE.test(String(user || ''))) throw new GatewayError('A valid account id is required.', { status: 403, code: 'invalid_user_id' }); }
-const clean = (s) => String(s || '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 200);
+const clean = (s) => {
+  const out = String(s || '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 200);
+  // The cleaned value becomes an object key (store.connections[user][pid]); the
+  // projectId is partner-sourced, so neutralise prototype keys defensively.
+  return (out === '__proto__' || out === 'constructor' || out === 'prototype') ? '_' + out : out;
+};
 
 // The safe view of a record — everything the UI needs, NEVER the token.
 function publicView(projectId, rec) {

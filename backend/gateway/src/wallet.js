@@ -165,10 +165,11 @@ function idempotent(key, fn) {
       const keys = Object.keys(store.idempotency);
       if (keys.length > 20000) {
         // Evict the oldest NON-settlement key. Payment settlement keys
-        // (stripe_/koda_) must NEVER be evicted — a late webhook replay after
-        // eviction would double-credit real money. Transient generation keys are
-        // safe to drop.
-        const victim = keys.find((k) => !/^(stripe_|koda_)/.test(k));
+        // (stripe_/koda_/bitripay_) must NEVER be evicted — a late webhook replay
+        // after eviction would double-credit real money. BitriPay was missing from
+        // this guard, so its keys were evictable → double-credit on redelivery.
+        // Transient generation keys are safe to drop.
+        const victim = keys.find((k) => !/^(stripe_|koda_|bitripay_)/.test(k));
         if (victim) { delete store.idempotency[victim]; dropIdem(victim); }
       }
     }
@@ -309,14 +310,18 @@ export function settleHold({ user, key, actual, label, action, bracketFactor, re
   if (hold == null) return { charged: 0, settled: false, wallet: view(wallet) };
   const cost = Math.min(Math.max(0, Math.floor(Number(actual) || 0)), hold);
   const bf = Number.isFinite(Number(bracketFactor)) && Number(bracketFactor) >= 1 ? Number(bracketFactor) : 1;
-  wallet.held -= hold;
+  // Floor at zero. If a clawback (refund/chargeback) landed while this hold was
+  // open and took the paid balance, blindly subtracting would drive `held`/`paid`
+  // NEGATIVE — and a negative `held` permanently INFLATES spendable (= paid−held)
+  // for the life of the wallet. Flooring keeps the invariant paid,held ≥ 0.
+  wallet.held = Math.max(0, (wallet.held || 0) - hold);
   delete wallet.holds[key];
   if (wallet.holdAt) delete wallet.holdAt[key];
   // Preview settlements (allowFree) draw welcome ACU first, then paid; everything
   // else is paid-only. Welcome ACU stay read-only for real generation.
   let fromFree = 0;
   if (allowFree) { fromFree = Math.min(wallet.free || 0, cost); wallet.free -= fromFree; }
-  wallet.paid -= (cost - fromFree);
+  wallet.paid = Math.max(0, wallet.paid - (cost - fromFree));
   ledger(wallet, `OPERATIONAL_TASK · ${String(label || 'action').slice(0, 120)}`, -cost, {
     type: action ? `debit_${String(action).slice(0, 40)}` : 'debit_action',
     pool: fromFree > 0 ? (fromFree < cost ? 'free+paid' : 'free') : 'paid', bracketFactor: bf,
@@ -332,7 +337,7 @@ export function releaseHold({ user, key }) {
   const wallet = store.wallets[user];
   if (!wallet || !wallet.holds || wallet.holds[key] == null) return { released: 0 };
   const hold = wallet.holds[key];
-  wallet.held -= hold;
+  wallet.held = Math.max(0, (wallet.held || 0) - hold); // floor: never go negative (see settleHold)
   delete wallet.holds[key];
   if (wallet.holdAt) delete wallet.holdAt[key];
   saveWallet(user);
@@ -423,8 +428,19 @@ export function clawback({ user, amount, reason, idempotencyKey, freeze = false,
     const shortfall = want - recovered;
     wallet.paid -= recovered;
     // A dispute can land while a generation holds funds; never let held exceed
-    // what's actually owned, or a later settle would drive paid negative.
-    if ((wallet.held || 0) > wallet.paid) wallet.held = wallet.paid;
+    // what's actually owned, or a later settle would subtract a stale per-key hold
+    // and drive paid/held negative (permanent balance inflation). Cancel
+    // outstanding holds down to the new paid so Σ(holds) === held stays invariant.
+    if ((wallet.held || 0) > wallet.paid) {
+      let excess = (wallet.held || 0) - wallet.paid;
+      for (const k of Object.keys(wallet.holds || {})) {
+        if (excess <= 0) break;
+        const cut = Math.min(wallet.holds[k], excess);
+        wallet.holds[k] -= cut; excess -= cut;
+        if (wallet.holds[k] <= 0) { delete wallet.holds[k]; if (wallet.holdAt) delete wallet.holdAt[k]; }
+      }
+      wallet.held = wallet.paid;
+    }
     if (freeze) wallet.frozen = true;
     ledger(wallet, `REVERSAL · ${String(reason || 'Refund/chargeback').slice(0, 100)}${shortfall ? ` (recovered ${recovered}/${want}; ${shortfall} already spent)` : ''}`, -recovered, {
       type: 'debit_reversal',

@@ -1163,7 +1163,7 @@
       meta: m.m,
       score: m.s,
       country: sel.value || '',
-      thesis: m.p.replace(/&/g, '&amp;').replace(/</g, '&lt;'),
+      thesis: m.p, // rendered via textContent in project.html — no pre-escaping needed
       sub: m.sub || { 'Market Readiness': Math.min(100, m.s + 4), 'Competitive Gap': Math.max(0, m.s - 3), 'Prospect of Success': m.s }
     };
     if (m.market) proj.market = m.market;

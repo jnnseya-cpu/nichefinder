@@ -181,6 +181,24 @@ export function handleBitriPayWebhook(rawBody, sigHeader) {
   if (!evId) {
     throw new GatewayError('Webhook missing a settlement id for idempotency.', { status: 400, code: 'bad_metadata' });
   }
+  // Defence in depth (mirror the Stripe amount/currency check): refuse a short-paid
+  // or wrong-currency settlement when we can verify it deterministically (GBP or a
+  // fixed FX override); fail OPEN when the amount is absent or a live rate is in
+  // play, so a genuine payment is never blocked on an unverifiable field.
+  const paidAmount = Number(obj.amount ?? obj.amount_paid ?? obj.paid ?? obj.total ?? meta.amount);
+  const paidCurrency = String(obj.currency || meta.currency || '').toUpperCase();
+  if (Number.isFinite(paidAmount) && paidCurrency) {
+    if (paidCurrency !== CURRENCY.toUpperCase()) {
+      console.error(`[bitripay] currency mismatch for ${packageId}: paid ${paidCurrency}, expected ${CURRENCY} — NOT crediting`);
+      return { received: true, ignored: 'currency_mismatch' };
+    }
+    const expected = CURRENCY === 'GBP' ? toChargeUnits(PACKAGES[packageId].priceGBP, 'GBP')
+      : (FX_PER_GBP > 0 ? toChargeUnits(PACKAGES[packageId].priceGBP * FX_PER_GBP, CURRENCY) : null);
+    if (expected != null && paidAmount < expected * 0.99) {
+      console.error(`[bitripay] underpayment for ${packageId}: paid ${paidAmount}, expected ${expected} ${CURRENCY} — NOT crediting`);
+      return { received: true, ignored: 'amount_mismatch' };
+    }
+  }
   const result = credit({ user, packageId, idempotencyKey: `bitripay_${evId}` });
   if (!result.replayed) {
     try { onPaidPurchase({ user, gbp: PACKAGES[packageId].priceGBP, purchaseKey: `bitripay_${evId}` }); }

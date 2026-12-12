@@ -194,6 +194,27 @@ export function handleKodaWebhook(rawBody, sigHeader) {
   if (!evId) {
     throw new GatewayError('Webhook missing a settlement id for idempotency.', { status: 400, code: 'bad_metadata' });
   }
+  // Defence in depth (mirror the Stripe amount/currency check): if the webhook
+  // reports a paid amount + currency, refuse a short-paid or wrong-currency
+  // settlement rather than crediting the full package. Field names vary by
+  // provider and the live FX rate can drift between intent and settlement, so we
+  // verify only when we can do it DETERMINISTICALLY (GBP, or a fixed FX override)
+  // and fail OPEN when the amount is absent or a live rate is in play — never
+  // blocking a genuine payment on an unverifiable field.
+  const paidAmount = Number(obj.amount ?? obj.amount_paid ?? obj.paid ?? obj.total ?? meta.amount);
+  const paidCurrency = String(obj.currency || meta.currency || '').toUpperCase();
+  if (Number.isFinite(paidAmount) && paidCurrency) {
+    if (paidCurrency !== CURRENCY.toUpperCase()) {
+      console.error(`[koda] currency mismatch for ${packageId}: paid ${paidCurrency}, expected ${CURRENCY} — NOT crediting`);
+      return { received: true, ignored: 'currency_mismatch' };
+    }
+    const expected = CURRENCY === 'GBP' ? toChargeUnits(PACKAGES[packageId].priceGBP, 'GBP')
+      : (FX_PER_GBP > 0 ? toChargeUnits(PACKAGES[packageId].priceGBP * FX_PER_GBP, CURRENCY) : null);
+    if (expected != null && paidAmount < expected * 0.99) { // 1% tolerance for rounding
+      console.error(`[koda] underpayment for ${packageId}: paid ${paidAmount}, expected ${expected} ${CURRENCY} — NOT crediting`);
+      return { received: true, ignored: 'amount_mismatch' };
+    }
+  }
   const result = credit({ user, packageId, idempotencyKey: `koda_${evId}` });
   // Reward the referrer once, and email the buyer a receipt — only on the first
   // (non-replayed) settlement.

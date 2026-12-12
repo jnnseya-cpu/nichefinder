@@ -42,7 +42,19 @@ const hashPassword = (password, salt) => crypto.scryptSync(String(password), sal
 const tokenHash = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 const newToken = () => crypto.randomBytes(32).toString('hex');
 // Capability-grade wallet id matching the gateway's ^op_[a-z0-9]{10,}$ contract.
-const newUserId = () => 'op_' + Array.from(crypto.randomBytes(16), (b) => (b % 36).toString(36)).join('');
+// Rejection-sampled base36 so the alphabet is UNBIASED (a plain `byte % 36` skews
+// toward the first 4 symbols). This id doubles as a bearer capability, so its full
+// entropy matters: 22 symbols ≈ 113 bits of uniform CSPRNG entropy.
+function randomBase36(n) {
+  let out = '';
+  while (out.length < n) {
+    for (const b of crypto.randomBytes(n)) {
+      if (b < 252) { out += (b % 36).toString(36); if (out.length === n) break; } // 252 = 7*36, drop the biased tail
+    }
+  }
+  return out;
+}
+const newUserId = () => 'op_' + randomBase36(22);
 const publicUser = (u) => ({
   email: u.email, userId: u.userId, role: u.role, createdAt: u.createdAt, disabled: !!u.disabled,
   name: (u.profile && u.profile.name) || '',
@@ -85,9 +97,18 @@ export function signup({ email, password, ref }) {
   const em = normEmail(email);
   if (!EMAIL_RE.test(em)) throw new GatewayError('Enter a valid email address.', { status: 400, code: 'invalid_email' });
   validatePassword(password);
+  // SECURITY: self-service signup NEVER confers admin. Admin is provisioned only
+  // by seedAdmin() (env) or setRole() by an existing admin. Previously the admin
+  // role was granted whenever the signup email equalled ADMIN_EMAIL — so if
+  // ADMIN_PASSWORD was unset (seedAdmin no-ops), anyone could register that email
+  // and become admin. Reserve ADMIN_EMAIL (checked before the duplicate check so
+  // the reason is unambiguous) and always register a plain user.
+  if (process.env.ADMIN_EMAIL && em === normEmail(process.env.ADMIN_EMAIL)) {
+    throw new GatewayError('This email is reserved. Please use a different address.', { status: 409, code: 'email_reserved' });
+  }
   if (store.users[em]) throw new GatewayError('An account with this email already exists.', { status: 409, code: 'email_taken' });
   const salt = crypto.randomBytes(16).toString('hex');
-  const role = em === normEmail(process.env.ADMIN_EMAIL) ? 'admin' : 'user';
+  const role = 'user';
   const u = { email: em, userId: newUserId(), salt, hash: hashPassword(password, salt), role, createdAt: Date.now(), reset: null };
   store.users[em] = u;
   // Attribute the referral if this signup carried an invite code. Best-effort:

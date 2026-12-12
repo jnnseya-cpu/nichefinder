@@ -49,7 +49,9 @@ async function humanProof() {
   for (;;) { if (lzbits(crypto.createHash('sha256').update(ch.challenge + n).digest('hex')) >= ch.difficulty) break; n++; }
   return { challenge: ch.challenge, nonce: String(n) };
 }
-const summary = async (user) => (await fetch(`${BASE}/v1/referrals/summary?user=${encodeURIComponent(user)}`)).json();
+// Account wallets are session-bound (secure default): a referral summary requires
+// the owner's bearer token, so thread it through.
+const summary = async (user, token) => (await fetch(`${BASE}/v1/referrals/summary?user=${encodeURIComponent(user)}`, { headers: token ? { authorization: 'Bearer ' + token } : {} })).json();
 
 console.log('— referrer signs up and gets a stable invite code —');
 let res = await post('/v1/auth/signup', { email: 'referrer@nf.test', password: 'partnerpass1', ...(await humanProof()) });
@@ -57,18 +59,18 @@ let body = await res.json();
 const REFERRER = body.user.userId;
 const REFERRER_TOKEN = body.token; // account wallets require the owner's session to read/spend
 check('referrer account created with op_ id', res.status === 200 && /^op_[a-z0-9]{10,}$/.test(REFERRER), JSON.stringify(body));
-let s = await summary(REFERRER);
+let s = await summary(REFERRER, REFERRER_TOKEN);
 check('invite code issued (NF-XXXXXXXX)', /^NF-[A-Z0-9]{8}$/.test(s.code), JSON.stringify(s));
 check('referral link points at the public origin', typeof s.link === 'string' && s.link.includes('?ref=' + s.code));
 const CODE = s.code;
-check('code is stable across calls', (await summary(REFERRER)).code === CODE);
+check('code is stable across calls', (await summary(REFERRER, REFERRER_TOKEN)).code === CODE);
 
 console.log('— referee signs up WITH the invite code —');
 res = await post('/v1/auth/signup', { email: 'referee@nf.test', password: 'refereepass1', ref: CODE, ...(await humanProof()) });
 body = await res.json();
 const REFEREE = body.user.userId;
 check('referee account created', res.status === 200 && /^op_/.test(REFEREE));
-s = await summary(REFERRER);
+s = await summary(REFERRER, REFERRER_TOKEN);
 check('referral recorded (total=1), not yet qualified (qualified=0)', s.totalReferrals === 1 && s.qualifiedReferrals === 0, JSON.stringify(s));
 check('no commission before any paid usage', s.acuEarned === 0 && s.gbpEarned === 0, JSON.stringify(s));
 
@@ -82,7 +84,7 @@ const sig = `t=${t},v1=${crypto.createHmac('sha256', process.env.STRIPE_WEBHOOK_
 res = await fetch(`${BASE}/v1/payments/stripe-webhook`, { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': sig }, body: event });
 check('settlement accepted', res.status === 200 && (await res.json()).credited === 1100);
 
-s = await summary(REFERRER);
+s = await summary(REFERRER, REFERRER_TOKEN);
 // builder_10 is a £10 package → 10% = £1 = 100 ACU commission
 check('referral now qualified (qualified=1)', s.qualifiedReferrals === 1, JSON.stringify(s));
 check('commission credited: 100 ACU', s.acuEarned === 100, JSON.stringify(s));
@@ -95,14 +97,14 @@ check('referrer wallet actually received the 100 ACU (spendable)', body.paid ===
 console.log('— Stripe retries the webhook (network flake) —');
 res = await fetch(`${BASE}/v1/payments/stripe-webhook`, { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': sig }, body: event });
 await res.json();
-s = await summary(REFERRER);
+s = await summary(REFERRER, REFERRER_TOKEN);
 check('replay does NOT double-pay commission (still 100 ACU)', s.acuEarned === 100 && s.qualifiedReferrals === 1, JSON.stringify(s));
 
 console.log('— abuse guards —');
 res = await post('/v1/auth/signup', { email: 'selfref@nf.test', password: 'selfpass1234', ref: 'NF-ZZZZZZZZ', ...(await humanProof()) });
 body = await res.json();
 check('signup with an unknown code still succeeds (ignored)', res.status === 200 && /^op_/.test(body.user.userId));
-check('unknown code creates no phantom referral', (await summary(REFERRER)).totalReferrals === 1);
+check('unknown code creates no phantom referral', (await summary(REFERRER, REFERRER_TOKEN)).totalReferrals === 1);
 
 stripeMock.close();
 console.log(failures === 0 ? '\nREFERRALS: all checks passed.' : `\n${failures} check(s) FAILED.`);

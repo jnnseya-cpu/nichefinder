@@ -6,7 +6,12 @@
 // Pairs with the honeypot + submission-timing + Sentinel layers already in place.
 import crypto from 'node:crypto';
 
-const SECRET = process.env.HUMAN_CHALLENGE_SECRET || process.env.WALLET_STORE_KEY || 'nf-human-challenge-dev';
+// HMAC key for signing challenges. Prefer a configured secret; otherwise fall
+// back to a PER-PROCESS RANDOM secret — NEVER a committed constant (a known
+// constant would let anyone forge valid challenges and defeat the bot gate).
+// A random fallback just means challenges don't survive a restart, which is fine
+// for a 5-minute TTL. The boot diagnostics flag a missing WALLET_STORE_KEY.
+const SECRET = process.env.HUMAN_CHALLENGE_SECRET || process.env.WALLET_STORE_KEY || crypto.randomBytes(32).toString('hex');
 const TTL_MS = 5 * 60 * 1000;
 const used = new Map(); // challenge id -> expiry, single-use guard
 

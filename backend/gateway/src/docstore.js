@@ -8,6 +8,11 @@ import { GatewayError } from './errors.js';
 
 const STORE_PATH = process.env.DOCS_STORE || path.join(process.cwd(), 'data', 'documents.json');
 const CAP_RE = /^op_[a-z0-9]{10,}$/;
+// Bounds so a single account can't exhaust disk/memory (the whole store is held
+// in memory and re-serialised on every persist). A legit user stores a handful of
+// docs per project; these caps are far above real use but block abuse.
+const MAX_DOCS_PER_USER = Number(process.env.MAX_DOCS_PER_USER || 300);
+const MAX_DOC_BYTES = Number(process.env.MAX_DOC_BYTES || 1000000);
 
 let store = load();
 let timer = null;
@@ -46,7 +51,17 @@ const clean = (s) => String(s || '').replace(/\|/g, '_').slice(0, 80);
 export function saveDoc({ user, project, type, content, version, title }) {
   requireCap(user);
   if (!project || !type) throw new GatewayError('project and type are required.', { status: 400, code: 'bad_request' });
+  let size = 0;
+  try { size = Buffer.byteLength(JSON.stringify(content == null ? '' : content)); } catch { size = MAX_DOC_BYTES + 1; }
+  if (size > MAX_DOC_BYTES) throw new GatewayError('Document is too large to store.', { status: 413, code: 'document_too_large' });
   store.docs[key(user, clean(project), clean(type))] = { content, version: version || 1, title: title || '', ts: Date.now() };
+  // Cap total stored docs per account — evict this user's oldest beyond the cap.
+  const prefix = `${user}|`;
+  const mine = Object.keys(store.docs).filter((k) => k.startsWith(prefix));
+  if (mine.length > MAX_DOCS_PER_USER) {
+    mine.sort((a, b) => (store.docs[a].ts || 0) - (store.docs[b].ts || 0));
+    for (const k of mine.slice(0, mine.length - MAX_DOCS_PER_USER)) delete store.docs[k];
+  }
   persist();
   return { saved: true };
 }

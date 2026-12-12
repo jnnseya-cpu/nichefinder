@@ -36,8 +36,19 @@ confidence, which is itself a risk.
 - The encrypted wallet store uses AES-256-GCM (`WALLET_STORE_KEY`).
 - Stripe/KODA/Bitripay webhooks are **signature-verified**; an unsigned or
   tampered webhook is rejected.
-- Optional `REQUIRE_WALLET_SESSION=1` binds a wallet to its owner's session so a
-  leaked account id alone cannot read or spend it.
+- Account wallets are **bound to their owner's session by default**
+  (`REQUIRE_WALLET_SESSION`): a leaked account id alone cannot read or spend a
+  balance, or read an account's documents, searches or referral earnings. Guest
+  wallets (no account) keep their high-entropy id as the bearer.
+- Partner-sourced data (the 3JN raise pack) is rendered as **text, never HTML**,
+  and numeric fields are coerced — a malicious raise cannot inject script into a
+  venture page. The 3JN handoff token is encrypted at rest (or dropped, never
+  stored in the clear).
+- Malformed request URLs, oversized bodies, and slow/attacker connections are
+  bounded (safe URL decoding, a 2 MB body cap, request/header/keepalive timeouts
+  and a connection cap) so a single request can't hang or exhaust the gateway.
+- Password-reset links and payment return URLs are built from a **trusted origin**,
+  never the request `Host` header, and reset tokens are never written to logs.
 
 **Admin & secrets**
 - Admin/credit/grant endpoints require `ADMIN_API_KEY`; without it they return
@@ -77,12 +88,24 @@ code can do them for you:
    (branch protection on the deploy branch), and review Dependabot PRs.
 4. **Harden the box** — SSH keys only (disable password login), a firewall
    allowing only 80/443/SSH, and automatic security updates.
-5. **Turn on `REQUIRE_WALLET_SESSION=1`** now that the frontend sends the bearer
-   token on every billed call.
+5. **Leave `REQUIRE_WALLET_SESSION` at its secure default (on)** — only set it to
+   `0` as a brief escape hatch if a very old cached page is failing, and remove it
+   immediately after.
 6. **Back up** — the wallet/auth/ledger stores are the records of record; keep the
    scheduled backups running and test a restore.
 7. **Watch the alerts** — the ops webhook fires on uncaught exceptions, missing
    keys, and deploy failures. Read them.
+
+## Known residual (honest note)
+
+- **Operator compute cost on client-abort.** A signed-in user with a valid paid
+  balance can start an AI generation and disconnect before it settles: the
+  reservation is released (they are correctly **not** charged), but the provider
+  call has already run, so it costs the operator. This is bounded by the per-IP
+  rate limit and is an operator-cost concern, not a data breach or a way to spend
+  someone else's balance. A future hardening is to abort the provider call on
+  disconnect; it is not done yet because threading cancellation through the
+  provider chain would risk the parallel Lender Pack path.
 
 ## Reporting a vulnerability
 

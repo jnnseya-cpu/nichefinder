@@ -302,6 +302,10 @@
     market: { 'Addressable Market': '$46M', 'Break-even': '14 mo', 'Gross Margin': '61%', 'Startup Capital': '$9,400' },
     fin: { years: ['Year 1','Year 2','Year 3'], revenue: [118000,540000,1240000], costs: [104000,342000,486000], cashflow: [14000,198000,754000] }
   };
+  // SECURITY: the score is concatenated raw into document headers (innerHTML).
+  // A connected 3JN venture's project is partner-sourced, so coerce to a number
+  // here — once — so no non-numeric value can ever carry markup into a sink.
+  P.score = Number(P.score) || 0;
 
   // ---- derived model: every number below traces back to these anchors ----
   var GM = parseFloat((P.market['Gross Margin'] || '61%')) / 100;           // gross margin

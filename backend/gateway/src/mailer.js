@@ -26,10 +26,12 @@ export function mailConfigured() {
   return Boolean(HOST && USER && PASS && FROM);
 }
 
-// Pull the bare address out of "Name <addr@x>" or "addr@x".
+// Pull the bare address out of "Name <addr@x>" or "addr@x". Strip CR/LF so an
+// address can never inject a new SMTP command (MAIL FROM / RCPT TO are raw
+// protocol lines). Defence in depth — recipients are already validated upstream.
 function addr(s) {
   const m = /<([^>]+)>/.exec(String(s));
-  return (m ? m[1] : String(s)).trim();
+  return (m ? m[1] : String(s)).replace(/[\r\n]+/g, '').trim();
 }
 
 // RFC-822 message. Exported for unit testing the header/body construction.
@@ -139,7 +141,7 @@ function converse(sock, { helo, from, to, message, upgrade }) {
         send(b64(USER)); await expect([334]);
         send(b64(PASS)); await expect([235]);        // authenticated
         send(`MAIL FROM:<${from}>`); await expect([250]);
-        send(`RCPT TO:<${to}>`); await expect([250, 251]);
+        send(`RCPT TO:<${to}>`); await expect([250, 251]); // `to` is the bare, CR/LF-stripped address (addr())
         send('DATA'); await expect([354]);
         sock.write(message + '\r\n.\r\n'); await expect([250]);
         send('QUIT');
@@ -173,7 +175,7 @@ export async function sendMail({ to, subject, text, html, headers }) {
   const from = addr(FROM);
   const rcpt = addr(to);
   const message = buildMessage({ from: FROM, to, subject, text, html, headers });
-  const helo = (FROM.split('@')[1] || 'localhost').replace(/[>]/g, '');
+  const helo = (FROM.split('@')[1] || 'localhost').replace(/[>\s\r\n]/g, '');
   const plaintext = String(process.env.SMTP_SECURE || '').toLowerCase() === 'false';
   const starttls = !plaintext && PORT === 587;
 

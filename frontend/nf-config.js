@@ -32,13 +32,19 @@ window.NF_WALLET_USER = (function () {
   try {
     var id = localStorage.getItem('nf_user_id');
     if (!id) {
-      // Capability-grade id: ~130 bits of CSPRNG entropy. Until account auth
-      // lands, this id IS the wallet credential — treat it like one.
-      var bytes = new Uint8Array(16);
-      (window.crypto || {}).getRandomValues ? crypto.getRandomValues(bytes)
-        : bytes.forEach(function (_, i) { bytes[i] = Math.floor(Math.random() * 256); });
-      id = 'op_' + Array.from(bytes, function (b) { return (b % 36).toString(36); }).join('') +
-        Date.now().toString(36);
+      // Capability-grade id: this id IS the wallet credential, so use UNBIASED
+      // CSPRNG base36 (rejection-sampled — a plain byte%36 skews to the first 4
+      // symbols). 22 symbols ≈ 113 bits of uniform entropy.
+      var out = '', need = 22;
+      while (out.length < need) {
+        var bytes = new Uint8Array(need);
+        (window.crypto && crypto.getRandomValues) ? crypto.getRandomValues(bytes)
+          : bytes.forEach(function (_, i) { bytes[i] = Math.floor(Math.random() * 256); });
+        for (var i = 0; i < bytes.length && out.length < need; i++) {
+          if (bytes[i] < 252) out += (bytes[i] % 36).toString(36); // 252 = 7*36, drop biased tail
+        }
+      }
+      id = 'op_' + out + Date.now().toString(36);
       localStorage.setItem('nf_user_id', id);
     }
     return id;

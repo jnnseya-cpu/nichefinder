@@ -23,7 +23,10 @@ const INTERVAL_DAYS = Math.max(1, Number(process.env.NEWSLETTER_INTERVAL_DAYS ||
 const INTERVAL_MS = INTERVAL_DAYS * 24 * 60 * 60 * 1000;
 const ENABLED = String(process.env.NEWSLETTER_ENABLED ?? 'true').toLowerCase() !== 'false';
 const SEND_DELAY_MS = Number(process.env.NEWSLETTER_SEND_DELAY_MS || 1200);
-const SECRET = process.env.NEWSLETTER_SECRET || process.env.WALLET_STORE_KEY || 'nf-newsletter-default';
+// Never a committed constant — a known secret would let anyone forge valid
+// one-click-unsubscribe tokens for any subscriber. Fall back to a per-process
+// random secret (older links simply stop verifying after a restart).
+const SECRET = process.env.NEWSLETTER_SECRET || process.env.WALLET_STORE_KEY || crypto.randomBytes(32).toString('hex');
 
 const origin = () => (process.env.PUBLIC_ORIGIN || 'https://nichefinderhq.com').replace(/\/$/, '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -16,11 +16,11 @@ import { createCheckout, createSubscriptionCheckout, handleWebhook, paymentsConf
 import { createKodaIntent, handleKodaWebhook, kodaConfigured } from './koda.js';
 import { createBitriPayIntent, handleBitriPayWebhook, bitriPayConfigured } from './bitripay.js';
 import { summaryFor as referralSummary, listPartners, deleteUserData as deleteReferralData } from './referrals.js';
-import { saveDoc, getDoc, listDocs, deleteUserDocs } from './docstore.js';
-import { saveSearchRun, listSearchRuns, getSearchRun, deleteUserSearches } from './searchstore.js';
-import { grantBundle, consumeBundleComponent, refundBundleComponent, deleteUserBundles } from './bundlestore.js';
+import { saveDoc, getDoc, listDocs, deleteUserDocs, flush as flushDocs } from './docstore.js';
+import { saveSearchRun, listSearchRuns, getSearchRun, deleteUserSearches, flushSearches } from './searchstore.js';
+import { grantBundle, consumeBundleComponent, refundBundleComponent, deleteUserBundles, flushBundles } from './bundlestore.js';
 import { readRaisePack, projectFromPack, threejnConfigured } from './threejn.js';
-import { saveConnection, listConnections, getVenture, getConnectionToken, updateVenture, markDisconnected, deleteUserConnections, _allConnectionsForRefresh } from './connectstore.js';
+import { saveConnection, listConnections, getVenture, getConnectionToken, updateVenture, markDisconnected, deleteUserConnections, _allConnectionsForRefresh, flushConnections } from './connectstore.js';
 import { issueChallenge, verifyChallenge } from './human.js';
 import { signup, login, logout, sessionFor, requestReset, resetPassword, listUsers, resolveUserId, emailForUserId, setRole, setDisabled, userByEmail, updateProfile, setMedia, changePassword, deleteAccount } from './auth.js';
 import { sendMail, mailConfigured } from './mailer.js';
@@ -185,10 +185,16 @@ function requireCapabilityId(user) {
    wallet that belongs to an ACCOUNT (an email is on file) requires that account's
    bearer session, and the session's userId must equal the wallet id — so knowing
    the id is no longer enough to read or drain an account balance. */
-const requireWalletSession = () => process.env.REQUIRE_WALLET_SESSION === '1';
+// SECURE BY DEFAULT: account wallets are bound to their owner's session unless an
+// operator explicitly opts OUT with REQUIRE_WALLET_SESSION=0. Previously this was
+// opt-IN (default off), which left account documents, searches, referral earnings
+// and balances readable/spendable by anyone holding the (URL-borne, log-leakable)
+// op_ id — an IDOR. The shipped frontend sends the bearer on every account call,
+// so binding is safe; guest wallets (no email) stay capability-only below.
+const requireWalletSession = () => process.env.REQUIRE_WALLET_SESSION !== '0';
 function requireOwner(req, userId) {
   requireCapabilityId(userId);
-  if (!requireWalletSession()) return;  // opt-in; default = capability-only (no client breakage)
+  if (!requireWalletSession()) return;  // explicit opt-OUT only (REQUIRE_WALLET_SESSION=0)
   if (!emailForUserId(userId)) return;  // guest wallet — capability id is the bearer
   const s = sessionFor(bearer(req));
   if (!s || s.userId !== userId) {
@@ -297,14 +303,22 @@ function strike(ip, kind, detail) {
   s.n += 1;
   if (s.n >= 5) s.until = Date.now() + 15 * 60000;
   strikes.set(ip, s);
+  if (strikes.size > 50000) strikes.clear(); // memory backstop (match hits/loginFails)
   sentinelLog(ip, kind, detail);
 }
 function sentinelBanned(ip) {
   const s = strikes.get(ip);
   return Boolean(s && s.until > Date.now());
 }
+// decodeURIComponent throws URIError on a malformed percent-escape (e.g. "/%",
+// "/%zz"). The request URL is attacker-controlled, so every decode of it must be
+// guarded — an unguarded throw here (before any per-route try/catch) rejected the
+// async handler, leaving the socket to hang with no response (an un-rate-limited
+// DoS). Decode defensively: a value we can't decode is passed through as-is, which
+// the screens below still match against safely.
+function safeDecode(s) { try { return decodeURIComponent(s); } catch { return String(s); } }
 function sentinelScreen(ip, url, raw) {
-  const target = decodeURIComponent(url.pathname + url.search) + ' ' + (raw || '');
+  const target = safeDecode(url.pathname + url.search) + ' ' + (raw || '');
   for (const rx of ATTACK) if (rx.test(target)) { strike(ip, 'attack_pattern', rx.source); return 'attack_pattern'; }
   return null;
 }
@@ -319,7 +333,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
 /* Serve the frontend + shared modules from this same service, so one deploy
    is the whole OS: pages at /frontend/, economy at /shared/, API at /v1/. */
 function serveStatic(req, res, url) {
-  let p = decodeURIComponent(url.pathname);
+  let p = safeDecode(url.pathname);
   if (p === '/' || p === '') p = '/frontend/index.html';
   // Clean URL for the 3JN Fund connect callback (both connect flows land here).
   if (p === '/connect/3jnfund/callback' || p === '/connect/3jnfund/callback/') p = '/frontend/connect-3jn.html';
@@ -349,7 +363,7 @@ function serveStatic(req, res, url) {
     res.writeHead(200, { ...SEC_HEADERS, 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=300' });
     return res.end(body);
   } catch {
-    return json(res, 404, { error: 'not_found', message: `No file at ${p}` });
+    return json(res, 404, { error: 'not_found' });
   }
 }
 
@@ -483,6 +497,12 @@ function clearFlowCookie(res) { res.setHeader('Set-Cookie', `${FLOW_COOKIE}=; Ht
 
 // return_to / 3JN base, with the https + nichefinderhq.com rule the partner enforces.
 const PUBLIC_BASE = () => (process.env.PUBLIC_BASE_URL || 'https://nichefinderhq.com').replace(/\/+$/, '');
+// A TRUSTED origin for building outbound links (password-reset links, payment
+// return URLs). NEVER derived from the request Host header — a forged Host would
+// otherwise steer a genuine reset email / checkout redirect at an attacker domain
+// (reset-link poisoning → account takeover). Uses the configured origin, else the
+// safe public default.
+const trustedOrigin = () => (process.env.PUBLIC_ORIGIN || '').replace(/\/+$/, '') || PUBLIC_BASE();
 const THREEJN_BASE = () => (process.env.THREEJN_API_URL || 'https://www.3jncrowdfunding.com').replace(/\/+$/, '');
 const CONNECT_CALLBACK_PATH = '/connect/3jnfund/callback';
 
@@ -520,8 +540,14 @@ function startConnectRefreshScheduler() {
 // and forget — never blocks the HTTP response, and the link is NEVER returned in
 // the response body (that would leak the single-use token).
 function deliverReset(email, link) {
+  // A reset link carries a live single-use token — anyone who can read the logs
+  // could reset the account within the hour. NEVER log the link in production.
+  // Only emit it when AI billing is off (local dev / CI, where there's no SMTP
+  // and the operator genuinely needs the link from the console).
+  const devMode = process.env.ALLOW_FREE_AI === '1';
   if (!mailConfigured()) {
-    console.log(`[auth] password reset for ${email} — (SMTP not configured) reset link: ${link}`);
+    if (devMode) console.log(`[auth] password reset for ${email} — (SMTP not configured) reset link: ${link}`);
+    else console.log(`[auth] password reset requested for ${email} — SMTP not configured, link NOT delivered (set SMTP_* or ALLOW_FREE_AI=1 for dev).`);
     return;
   }
   sendMail({
@@ -536,7 +562,7 @@ function deliverReset(email, link) {
     </div>`,
     text: `Reset your Niche Finder password:\n${link}\n\nThis link expires in 1 hour. If you didn't request it, ignore this email.`,
   }).then(() => console.log(`[auth] reset email sent to ${email}`))
-    .catch((e) => console.error(`[auth] reset email FAILED for ${email}: ${e.message} — reset link: ${link}`));
+    .catch((e) => console.error(`[auth] reset email FAILED for ${email}: ${e.message}${process.env.ALLOW_FREE_AI === '1' ? ` — reset link: ${link}` : ' (link withheld from logs)'}`));
 }
 
 // Graceful-drain bookkeeping: track in-flight requests so a restart (deploy or
@@ -545,7 +571,7 @@ function deliverReset(email, link) {
 let draining = false;
 const inflight = new Set();
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   inflight.add(res);
   res.once('close', () => { inflight.delete(res); if (draining) maybeFinishDrain(); });
   // A request can arrive with a missing/empty Host header or a malformed
@@ -609,7 +635,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/v1/payments/checkout') {
     try {
       const body = JSON.parse((await readBody(req)) || '{}');
-      const origin = process.env.PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+      const origin = trustedOrigin();
       return json(res, 200, await createCheckout({ user: body.user, packageId: body.packageId, origin }));
     } catch (err) { return handleError(res, err); }
   }
@@ -618,7 +644,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/v1/payments/subscribe') {
     try {
       const body = JSON.parse((await readBody(req)) || '{}');
-      const origin = process.env.PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+      const origin = trustedOrigin();
       return json(res, 200, await createSubscriptionCheckout({ user: body.user, planId: body.planId, origin }));
     } catch (err) { return handleError(res, err); }
   }
@@ -634,7 +660,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/v1/payments/koda-intent') {
     try {
       const body = JSON.parse((await readBody(req)) || '{}');
-      const origin = process.env.PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+      const origin = trustedOrigin();
       return json(res, 200, await createKodaIntent({ user: body.user, packageId: body.packageId, origin }));
     } catch (err) {
       console.error(`[koda-intent] failed: code=${err?.code || '?'} status=${err?.status ?? '?'} :: ${err?.message || err}`);
@@ -653,7 +679,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/v1/payments/bitripay-intent') {
     try {
       const body = JSON.parse((await readBody(req)) || '{}');
-      const origin = process.env.PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+      const origin = trustedOrigin();
       return json(res, 200, await createBitriPayIntent({ user: body.user, packageId: body.packageId, origin }));
     } catch (err) {
       console.error(`[bitripay-intent] failed: code=${err?.code || '?'} status=${err?.status ?? '?'} :: ${err?.message || err}`);
@@ -904,7 +930,14 @@ const server = http.createServer(async (req, res) => {
         if (billingEnforced()) {
           requireOwner(req, body.user);
           if (isFrozen(body.user)) throw new GatewayError('This wallet is temporarily frozen pending a payment dispute. Contact support.', { status: 402, code: 'wallet_frozen', platformCode: 4002 });
-          const charged = charge({ user: body.user, amount: bundlePrice, label: 'bundle · lender_pack', action: 'bundle_purchase', bracketFactor: 1, idempotencyKey: `bundle_lender_${Date.now()}_${crypto.randomUUID()}` });
+          // Honour a client-supplied idempotency key (namespaced so it can't
+          // collide with a settlement key) so a network retry / double-submit of
+          // the SAME purchase doesn't charge the ~3000-ACU bundle twice. Falls
+          // back to a unique key when the client sends none (unchanged behaviour).
+          const bundleKey = body.idempotencyKey
+            ? `client_${String(body.idempotencyKey).replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 100)}`
+            : `bundle_lender_${Date.now()}_${crypto.randomUUID()}`;
+          const charged = charge({ user: body.user, amount: bundlePrice, label: 'bundle · lender_pack', action: 'bundle_purchase', bracketFactor: 1, idempotencyKey: bundleKey });
           grantBundle({ user: body.user, project: body.project, components: ECO.LENDER_PACK });
           console.log(`[document] lender_pack purchased price=${bundlePrice} user=${String(body.user).slice(-8)}`);
           return json(res, 200, { docType: 'lender_pack', bundle: 'lender_pack', components: ECO.LENDER_PACK, price: bundlePrice, charged: charged.charged, wallet: charged.wallet });
@@ -960,7 +993,9 @@ const server = http.createServer(async (req, res) => {
         if (debit) {
           const charged = charge({
             user: debit.user, amount: debit.price, label: 'document · export', action: 'generation',
-            bracketFactor: 1, idempotencyKey: `doc_export_${started}_${crypto.randomUUID()}`,
+            bracketFactor: 1, idempotencyKey: body.idempotencyKey
+              ? `client_${String(body.idempotencyKey).replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 100)}`
+              : `doc_export_${started}_${crypto.randomUUID()}`,
           });
           console.log(`[document] export packaged (no AI) price=${price} user=${debit.user.slice(-8)}`);
           return json(res, 200, { docType: 'export', charged: charged.charged, wallet: charged.wallet });
@@ -1232,7 +1267,9 @@ const server = http.createServer(async (req, res) => {
       requireHuman(body);
       const r = requestReset({ email: body.email });
       if (r.sent) {
-        const origin = process.env.PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+        // Build the reset link from a TRUSTED origin, never the request Host —
+        // otherwise a forged Host poisons the link in a genuine reset email.
+        const origin = trustedOrigin();
         deliverReset(r.email, `${origin}/reset.html?email=${encodeURIComponent(r.email)}&token=${r.token}`);
       }
       return json(res, 200, { ok: true }); // never reveal whether the email exists
@@ -1978,6 +2015,19 @@ const server = http.createServer(async (req, res) => {
   }
 
   return json(res, 404, { error: 'not_found', message: `No route for ${req.method} ${url.pathname}` });
+}
+
+// Safety net: any throw that escapes handleRequest (e.g. an unforeseen unguarded
+// path) must still end the request — never leave the socket hanging with no
+// response (which would leak a connection + an inflight entry). Send a clean
+// error if we can still set a status, else destroy the socket.
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((err) => {
+    try { metrics.errors5xx += 1; } catch {}
+    console.error('[gateway] handler rejection:', err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err);
+    try { if (!res.headersSent) return handleError(res, err); } catch {}
+    try { res.destroy(); } catch {}
+  });
 });
 
 function handleError(res, err) {
@@ -2018,6 +2068,7 @@ function alertOps(text) {
 process.on('uncaughtException', (err) => {
   try { metrics.errors5xx += 1; } catch {}
   alertOps(`UNCAUGHT EXCEPTION — restarting: ${err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err}`);
+  try { flushStores(); } catch {} // persist any debounced doc/search/bundle/connection writes before exit
   setTimeout(() => process.exit(1), 800);
 });
 process.on('unhandledRejection', (reason) => {
@@ -2032,10 +2083,20 @@ process.on('unhandledRejection', (reason) => {
 // SHUTDOWN_DRAIN_MS/1000 (see DEPLOY-VPS.md), or it SIGKILLs the drain early.
 const SHUTDOWN_DRAIN_MS = Number(process.env.SHUTDOWN_DRAIN_MS || 300000); // ≥ the longest generation
 let drainTimer = null;
+// The document/search/bundle/connection stores coalesce writes behind a 50ms
+// debounce. On exit (SIGTERM, admin restart, crash) a just-saved — already
+// charged-for — document could be lost if its timer hasn't fired. Flush all four
+// synchronously before we exit. Best-effort and idempotent; never throws.
+function flushStores() {
+  for (const f of [flushDocs, flushSearches, flushBundles, flushConnections]) {
+    try { f(); } catch (e) { try { console.error('[gateway] store flush failed:', e && e.message); } catch {} }
+  }
+}
 function maybeFinishDrain() {
   if (draining && inflight.size === 0) {
     console.log('[gateway] drain complete — all in-flight requests finished, exiting');
     if (drainTimer) clearTimeout(drainTimer);
+    flushStores();
     process.exit(0);
   }
 }
@@ -2045,11 +2106,12 @@ function gracefulShutdown(signal) {
   console.log(`[gateway] ${signal} — draining ${inflight.size} in-flight request(s) (up to ${SHUTDOWN_DRAIN_MS}ms) before exit`);
   // Stop accepting new connections; close idle keep-alive sockets so they don't
   // hold the server open, while active requests keep running to completion.
-  try { server.close(() => { console.log('[gateway] server closed'); process.exit(0); }); } catch {}
+  try { server.close(() => { console.log('[gateway] server closed'); flushStores(); process.exit(0); }); } catch {}
   try { if (server.closeIdleConnections) server.closeIdleConnections(); } catch {}
   // Hard cap so a stuck request can't block the restart forever.
   drainTimer = setTimeout(() => {
     console.warn(`[gateway] drain timeout — ${inflight.size} request(s) still active, exiting anyway`);
+    flushStores();
     process.exit(0);
   }, SHUTDOWN_DRAIN_MS);
   drainTimer.unref();
@@ -2057,6 +2119,17 @@ function gracefulShutdown(signal) {
 }
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+// HTTP-layer DoS hardening. These bound how long a client may take to SEND a
+// request and how many sockets may be open — they do NOT limit response time, so
+// long generations (minutes, kept alive by the 12s heartbeat) are unaffected.
+//   headersTimeout/requestTimeout: blunt slowloris (slow header/body drip).
+//   keepAliveTimeout: reap idle keep-alive sockets.
+//   maxConnections: ceiling on concurrent sockets (connection-exhaustion cap).
+server.headersTimeout = Number(process.env.HEADERS_TIMEOUT_MS || 30000);
+server.requestTimeout = Number(process.env.REQUEST_TIMEOUT_MS || 120000);
+server.keepAliveTimeout = Number(process.env.KEEPALIVE_TIMEOUT_MS || 15000);
+server.maxConnections = Number(process.env.MAX_CONNECTIONS || 2048);
 
 server.listen(config.port, () => {
   console.log(`[gateway] listening on :${config.port} (mock=${config.mock}) providers=${availableProviders().join(',') || 'none'}`);
@@ -2077,8 +2150,8 @@ server.listen(config.port, () => {
   // id alone can read/spend an account's wallet (IDOR if an id leaks via logs or
   // a shared link). The frontend already sends the bearer on every billed call,
   // so enabling it is safe once the current frontend is deployed everywhere.
-  if (billingEnforced() && process.env.REQUIRE_WALLET_SESSION !== '1') {
-    alertOps('started with REQUIRE_WALLET_SESSION off while billing is enforced — account wallets are NOT bound to their owner session (a leaked op_ id can read/spend a balance). Set REQUIRE_WALLET_SESSION=1 once the token-sending frontend is live.');
+  if (billingEnforced() && process.env.REQUIRE_WALLET_SESSION === '0') {
+    alertOps('started with REQUIRE_WALLET_SESSION=0 — account wallets are NOT bound to their owner session (a leaked op_ id can read/spend a balance). Remove REQUIRE_WALLET_SESSION=0 to restore the secure default.');
   }
   // Predictable signing secrets: the human-challenge (anti-bot) and newsletter
   // token secrets fall back to a committed dev string only if BOTH their own env

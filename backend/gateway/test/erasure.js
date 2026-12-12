@@ -36,7 +36,7 @@ async function proof() { const ch = await (await get('/v1/human/challenge')).jso
 // referrer R + referee E (E signs up with R's code)
 let res = await post('/v1/auth/signup', { email: 'ref@erase.test', password: 'referpass123', ...(await proof()) });
 const R = await res.json(); const RID = R.user.userId; const RTOK = R.token;
-const RCODE = (await (await get(`/v1/referrals/summary?user=${RID}`)).json()).code;
+const RCODE = (await (await get(`/v1/referrals/summary?user=${RID}`, { authorization: 'Bearer ' + RTOK })).json()).code;
 res = await post('/v1/auth/signup', { email: 'referee@erase.test', password: 'refereepass1', ref: RCODE, ...(await proof()) });
 const E = await res.json(); const EID = E.user.userId;
 
@@ -50,7 +50,7 @@ res = await post('/v1/document', { user: RID, docType: 'validation', project: 'p
 console.log('— before deletion: R has data in every store —');
 check('R wallet funded + charged (has money data)', (await (await get(`/v1/wallet?user=${RID}`, { authorization: 'Bearer ' + RTOK })).json()).paid > 0);
 check('R has a stored document', (await get(`/v1/document?user=${RID}&project=proj-e&type=validation`, { authorization: 'Bearer ' + RTOK })).status === 200);
-check('R earned referral commission', (await (await get(`/v1/referrals/summary?user=${RID}`)).json()).acuEarned === 100);
+check('R earned referral commission', (await (await get(`/v1/referrals/summary?user=${RID}`, { authorization: 'Bearer ' + RTOK })).json()).acuEarned === 100);
 
 console.log('— delete R (password-confirmed) —');
 res = await post('/v1/auth/delete', { currentPassword: 'referpass123' }, { authorization: 'Bearer ' + RTOK });
@@ -60,7 +60,7 @@ console.log('— after deletion: every trace of R is gone —');
 check('R can no longer log in (account erased)', (await post('/v1/auth/login', { email: 'ref@erase.test', password: 'referpass123', ...(await proof()) })).status >= 400);
 check('R wallet money data erased (fresh wallet, paid 0)', (await (await get(`/v1/wallet?user=${RID}`)).json()).paid === 0);
 check('R document erased (404)', (await get(`/v1/document?user=${RID}&project=proj-e&type=validation`)).status === 404);
-const rs = await (await get(`/v1/referrals/summary?user=${RID}`)).json();
+const rs = await (await get(`/v1/referrals/summary?user=${RID}`, { authorization: 'Bearer ' + RTOK })).json();
 check('R referral earnings + referrals erased', rs.acuEarned === 0 && rs.totalReferrals === 0, JSON.stringify(rs));
 
 console.log('— the OTHER user (referee E) is untouched —');

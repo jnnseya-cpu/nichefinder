@@ -16,7 +16,9 @@ process.env.LEADS_STORE = '/tmp/auth-test-leads.jsonl';
 process.env.SENTINEL_LOG = '/tmp/auth-test-sentinel.jsonl';
 process.env.MAINT_FLAG = '/tmp/auth-test-maint.flag';
 process.env.AVATAR_STORE = '/tmp/auth-test-avatars';
-process.env.ADMIN_EMAIL = 'boss@nf.test'; // no ADMIN_PASSWORD → seeded via signup below
+process.env.ADMIN_EMAIL = 'boss@nf.test';
+process.env.ADMIN_PASSWORD = 'adminadmin1'; // admin is SEEDED from env (never created via self-service signup)
+process.env.ALLOW_FREE_AI = '1'; // dev/CI mode: reset links are logged so this test can capture them
 for (const f of [process.env.WALLET_STORE, process.env.AUTH_STORE, process.env.LEADS_STORE, process.env.SENTINEL_LOG, process.env.MAINT_FLAG]) { try { fs.unlinkSync(f); } catch {} }
 try { fs.rmSync(process.env.AVATAR_STORE, { recursive: true, force: true }); } catch {}
 
@@ -79,9 +81,14 @@ res = await getJson('/v1/auth/me');
 check('GET /me without token refused (401)', res.status === 401);
 
 console.log('— admin role + session-gated admin API —');
+// SECURITY: admin is NEVER created via self-service signup — signing up the
+// reserved ADMIN_EMAIL is refused; the admin account is seeded from ADMIN_PASSWORD
+// at boot, and we authenticate by logging in.
 res = await post('/v1/auth/signup', { email: 'boss@nf.test', password: 'adminadmin1', ...(await humanProof()) });
+check('signup of the reserved ADMIN_EMAIL is refused (409 email_reserved)', res.status === 409 && (await res.json()).error === 'email_reserved', String(res.status));
+res = await post('/v1/auth/login', { email: 'boss@nf.test', password: 'adminadmin1', ...(await humanProof()) });
 let boss = await res.json();
-check('account matching ADMIN_EMAIL gets admin role', res.status === 200 && boss.user.role === 'admin', JSON.stringify(boss.user));
+check('seeded admin logs in and carries the admin role', res.status === 200 && !!boss.token && boss.user.role === 'admin', JSON.stringify(boss.user));
 
 res = await getJson('/v1/admin/users', { authorization: 'Bearer ' + boss.token });
 let list = await res.json();

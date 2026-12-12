@@ -584,7 +584,9 @@
 
   document.getElementById('title').textContent = project.title;
   document.getElementById('metaLine').textContent = project.meta;
-  document.getElementById('thesis').innerHTML = project.thesis; // template-authored HTML only
+  // SECURITY: thesis may carry partner-sourced free text (3JN raise summary),
+  // so render it as PLAIN TEXT — never innerHTML — to kill any injected markup.
+  document.getElementById('thesis').textContent = project.thesis || '';
   document.title = 'Niche Finder — ' + project.title;
 
   var mm = document.getElementById('marketMetrics');
@@ -627,7 +629,9 @@
     roadmap.appendChild(el);
   });
 
-  var fmt = function(n){ return '$' + n.toLocaleString('en-US'); };
+  // Coerce to a number before formatting so a non-numeric (e.g. partner-sourced)
+  // value can never slip raw markup into the table via innerHTML below.
+  var fmt = function(n){ return '$' + (Number(n) || 0).toLocaleString('en-US'); };
   var tbl = document.getElementById('finTable');
   tbl.innerHTML = '<tr><th>Line</th>' + project.fin.years.map(function(y){ return '<th>' + esc(y) + '</th>'; }).join('') + '</tr>' +
     row('Revenue', project.fin.revenue) + row('Operating Costs', project.fin.costs) + row('Net Cashflow', project.fin.cashflow, true);
