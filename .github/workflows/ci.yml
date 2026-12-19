@@ -25,7 +25,7 @@ jobs:
       run:
         working-directory: backend/gateway
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -59,7 +59,7 @@ jobs:
       run:
         working-directory: backend/gateway
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -72,7 +72,7 @@ jobs:
     name: Secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Dependency-free, high-confidence scan for LIVE secrets accidentally
       # committed to tracked files. Test fixtures use clearly-fake values
       # (sk_test_…, whsec_…, ab*32) which are excluded. A real hit fails the build.
