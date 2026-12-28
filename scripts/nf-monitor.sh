@@ -13,6 +13,15 @@
 #   NF_ADMIN_KEY      admin key for the metrics check (x-admin-key header)
 #   NF_MONITOR_STATE  state file (default /var/lib/nichefinder/monitor.state)
 #   NF_ERR_RATE_MAX   alert if 5xx-rate over the sample exceeds this % (default 20)
+#   --- self-heal (NEW) ---
+#   NF_SELF_HEAL      1 (default) = restart the gateway when the site is DOWN; 0 = alert only
+#   NF_SERVICE_UNIT   systemd unit to restart (default nichefinder)
+#   NF_CADDY_CONTAINER  Caddy container to bounce when the gateway is healthy on
+#                     localhost but the public URL is down (default app-caddy-1)
+#   NF_LOCAL_HEALTH_URL  direct gateway probe (default http://localhost:8080/v1/health),
+#                     used only to label the fault and decide whether to also bounce Caddy
+#   NF_RESTART_COOLDOWN  min seconds between auto-restarts (default 300)
+#   NF_RESTART_MAXTRIES  consecutive auto-restarts before giving up + escalating (default 3)
 set -uo pipefail
 
 URL="${NF_HEALTH_URL:-https://nichefinderhq.com/v1/health}"
@@ -55,6 +64,7 @@ fi
 
 # 3) De-duplicated alerting on state change.
 if [ "$STATUS" = "up" ] && [ -z "$DEGRADE" ]; then
+  echo 0 > "$(dirname "$STATE")/restart.n" 2>/dev/null || true  # recovery resets the self-heal attempt counter
   [ "$PREV" != "up" ] && notify "✅ Niche Finder RECOVERED — $URL is healthy again."
   echo up > "$STATE"; log "OK ($URL 200, status ok)"; exit 0
 fi
@@ -64,6 +74,42 @@ if [ -n "$DEGRADE" ]; then
   echo degraded > "$STATE"; log "DEGRADED: $DEGRADE"; exit 0
 fi
 
-# Down.
-[ "$PREV" != "down" ] && notify "🔴 Niche Finder DOWN — $URL: $REASON. Investigate now."
-echo down > "$STATE"; log "DOWN: $REASON"; exit 1
+# Down — SELF-HEAL. A restart of the gateway rebinds its listener to the current
+# Docker bridge and clears any app hang: it is what fixed the real outage where
+# the process was healthy on localhost but unreachable from the Caddy container
+# (dial 172.19.0.1:8080 i/o timeout). When the gateway IS healthy on localhost but
+# the public URL is down, the break is the proxy/bridge path, so we also bounce
+# Caddy. Rate-limited + capped so we never restart-loop an unfixable fault.
+echo down > "$STATE"; log "DOWN: $REASON"
+SELF_HEAL="${NF_SELF_HEAL:-1}"
+UNIT="${NF_SERVICE_UNIT:-nichefinder}"
+CADDY="${NF_CADDY_CONTAINER:-app-caddy-1}"
+LOCAL_URL="${NF_LOCAL_HEALTH_URL:-http://localhost:8080/v1/health}"
+COOLDOWN="${NF_RESTART_COOLDOWN:-300}"
+MAXTRIES="${NF_RESTART_MAXTRIES:-3}"
+RTS="$(dirname "$STATE")/restart.ts"; RN="$(dirname "$STATE")/restart.n"
+LCODE="$(curl -sS -o /dev/null -w '%{http_code}' -m 10 "$LOCAL_URL" 2>/dev/null || echo 000)"
+if [ "$SELF_HEAL" = "1" ] && command -v systemctl >/dev/null 2>&1; then
+  NOWS="$(date +%s)"; LAST="$(cat "$RTS" 2>/dev/null || echo 0)"; TRIES="$(cat "$RN" 2>/dev/null || echo 0)"
+  case "$TRIES" in ''|*[!0-9]*) TRIES=0;; esac
+  case "$LAST" in ''|*[!0-9]*) LAST=0;; esac
+  if [ "$TRIES" -ge "$MAXTRIES" ]; then
+    [ "$PREV" != "down" ] && notify "🔴 Niche Finder DOWN ($REASON; gateway localhost=${LCODE}) — auto-heal gave up after ${TRIES} tries. MANUAL FIX NEEDED."
+    log "self-heal: gave up after $TRIES tries"; exit 1
+  fi
+  if [ "$((NOWS - LAST))" -ge "$COOLDOWN" ]; then
+    echo "$NOWS" > "$RTS"; echo "$((TRIES + 1))" > "$RN"
+    log "self-heal attempt $((TRIES + 1))/$MAXTRIES (gateway localhost=$LCODE): restarting $UNIT"
+    systemctl restart "$UNIT" >/dev/null 2>&1 || true
+    CADDY_MSG=""
+    if [ "$LCODE" = "200" ] && command -v docker >/dev/null 2>&1; then
+      # gateway was fine locally → the fault is the Caddy↔host path; reattach Caddy
+      docker restart "$CADDY" >/dev/null 2>&1 && CADDY_MSG=" + bounced ${CADDY}" || CADDY_MSG=" (caddy bounce FAILED)"
+    fi
+    notify "🔄 Niche Finder was DOWN ($REASON; gateway localhost=${LCODE}) — auto-restarted ${UNIT}${CADDY_MSG} (attempt $((TRIES + 1))/${MAXTRIES}). Verifying on the next check."
+    exit 1
+  fi
+  log "self-heal: in cooldown ($((NOWS - LAST))s < ${COOLDOWN}s) — not restarting"
+fi
+[ "$PREV" != "down" ] && notify "🔴 Niche Finder DOWN — $URL: $REASON (gateway localhost=${LCODE}). Investigate."
+exit 1

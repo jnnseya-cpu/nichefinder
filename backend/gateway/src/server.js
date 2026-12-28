@@ -2125,11 +2125,15 @@ process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 // long generations (minutes, kept alive by the 12s heartbeat) are unaffected.
 //   headersTimeout/requestTimeout: blunt slowloris (slow header/body drip).
 //   keepAliveTimeout: reap idle keep-alive sockets.
-//   maxConnections: ceiling on concurrent sockets (connection-exhaustion cap).
 server.headersTimeout = Number(process.env.HEADERS_TIMEOUT_MS || 30000);
 server.requestTimeout = Number(process.env.REQUEST_TIMEOUT_MS || 120000);
 server.keepAliveTimeout = Number(process.env.KEEPALIVE_TIMEOUT_MS || 15000);
-server.maxConnections = Number(process.env.MAX_CONNECTIONS || 2048);
+// maxConnections is OPT-IN. The gateway always sits behind Caddy, which pools its
+// upstream connections, so it normally sees only a handful of sockets. A hard
+// default ceiling could turn a transient slowdown into a total "stop accepting →
+// every request i/o-times-out → 502 for everyone" spiral, so we only cap when an
+// operator explicitly sets MAX_CONNECTIONS.
+if (process.env.MAX_CONNECTIONS) server.maxConnections = Number(process.env.MAX_CONNECTIONS);
 
 server.listen(config.port, () => {
   console.log(`[gateway] listening on :${config.port} (mock=${config.mock}) providers=${availableProviders().join(',') || 'none'}`);
