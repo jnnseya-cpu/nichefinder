@@ -1,0 +1,55 @@
+# Niche Finder gateway as a CONTAINER on Caddy's own Docker network.
+#
+# WHY: the recurring 502s were the host firewall (ufw) dropping the Caddy
+# container -> host:8080 path. Running the gateway as a container ON THE SAME
+# network as Caddy makes Caddy reach it as http://nichefinder:8080
+# (container-to-container, over the user-defined bridge) — which NEVER traverses
+# the host firewall. No ufw rule, no host.docker.internal, no hard-coded bridge
+# IP can break it again. It also removes the host :8080 exposure entirely.
+#
+# This is a TEMPLATE — fill the two <PLACEHOLDERS> for your box:
+#   <NICHEFINDER_REPO>  the gateway checkout, e.g. /opt/nichefinder
+#   <CADDY_NETWORK>     the Docker network Caddy is on. Find it with:
+#     docker inspect app-caddy-1 \
+#       --format '{{range $k,$_ := .NetworkSettings.Networks}}{{println $k}}{{end}}'
+#   (likely "app_default" for a compose project in /srv/construx/app)
+#
+# Merge this `nichefinder` service into the SAME compose file/project as Caddy
+# (so they share the network), OR keep it separate and join the network as
+# `external: true` (shown below). Then follow deploy/CONTAINERIZE.md.
+
+services:
+  nichefinder:
+    build:
+      context: <NICHEFINDER_REPO>      # e.g. /opt/nichefinder (dir with the Dockerfile)
+      dockerfile: Dockerfile
+    image: nichefinder:latest
+    container_name: nichefinder
+    restart: always
+    env_file:
+      - /etc/nichefinder.env           # the SAME secrets the systemd service used
+    environment:
+      # The gateway runs behind Caddy exactly as before (1 proxy hop).
+      - TRUSTED_PROXY_HOPS=1
+    volumes:
+      # Persist wallet/auth/docs/searches/bundles/connections. Mount the host
+      # data dir the systemd gateway was already using so balances carry over.
+      # The container's working dir is /app/backend/gateway, so its default data
+      # dir is /app/backend/gateway/data (see Dockerfile).
+      - <NICHEFINDER_REPO>/backend/gateway/data:/app/backend/gateway/data
+    networks:
+      - caddynet
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    # IMPORTANT: no `ports:` mapping. The gateway must NOT be published to the
+    # host — only Caddy (same network) reaches it. This is what removes the
+    # host-firewall dependency.
+
+networks:
+  caddynet:
+    name: <CADDY_NETWORK>              # e.g. app_default
+    external: true
