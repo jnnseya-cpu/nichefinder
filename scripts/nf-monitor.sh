@@ -16,8 +16,10 @@
 #   --- self-heal (NEW) ---
 #   NF_SELF_HEAL      1 (default) = restart the gateway when the site is DOWN; 0 = alert only
 #   NF_SERVICE_UNIT   systemd unit to restart (default nichefinder)
-#   NF_CADDY_CONTAINER  Caddy container to bounce when the gateway is healthy on
-#                     localhost but the public URL is down (default app-caddy-1)
+#   NF_BOUNCE_CADDY   1 = also restart the Caddy container on a public-only outage;
+#                     default 0 because this Caddy is SHARED (bouncing it 502s every
+#                     other site it fronts). The gateway restart alone usually recovers.
+#   NF_CADDY_CONTAINER  Caddy container to bounce when NF_BOUNCE_CADDY=1 (default app-caddy-1)
 #   NF_LOCAL_HEALTH_URL  direct gateway probe (default http://localhost:8080/v1/health),
 #                     used only to label the fault and decide whether to also bounce Caddy
 #   NF_RESTART_COOLDOWN  min seconds between auto-restarts (default 300)
@@ -94,6 +96,8 @@ if [ "$SELF_HEAL" = "1" ] && command -v systemctl >/dev/null 2>&1; then
   case "$TRIES" in ''|*[!0-9]*) TRIES=0;; esac
   case "$LAST" in ''|*[!0-9]*) LAST=0;; esac
   if [ "$TRIES" -ge "$MAXTRIES" ]; then
+    # Only a genuine give-up marks the unit failed (so `systemctl status` flags
+    # exactly when a human is needed, not on every routine heal).
     [ "$PREV" != "down" ] && notify "🔴 Niche Finder DOWN ($REASON; gateway localhost=${LCODE}) — auto-heal gave up after ${TRIES} tries. MANUAL FIX NEEDED."
     log "self-heal: gave up after $TRIES tries"; exit 1
   fi
@@ -101,15 +105,18 @@ if [ "$SELF_HEAL" = "1" ] && command -v systemctl >/dev/null 2>&1; then
     echo "$NOWS" > "$RTS"; echo "$((TRIES + 1))" > "$RN"
     log "self-heal attempt $((TRIES + 1))/$MAXTRIES (gateway localhost=$LCODE): restarting $UNIT"
     systemctl restart "$UNIT" >/dev/null 2>&1 || true
+    # Restarting the gateway rebinds its listener and recovers the bridge path on
+    # its own (a manual gateway restart fixed the real outage). Bouncing Caddy is
+    # OPT-IN (NF_BOUNCE_CADDY=1) because this Caddy is SHARED — bouncing it briefly
+    # 502s every other site it fronts, so we don't do it by default.
     CADDY_MSG=""
-    if [ "$LCODE" = "200" ] && command -v docker >/dev/null 2>&1; then
-      # gateway was fine locally → the fault is the Caddy↔host path; reattach Caddy
+    if [ "${NF_BOUNCE_CADDY:-0}" = "1" ] && [ "$LCODE" = "200" ] && command -v docker >/dev/null 2>&1; then
       docker restart "$CADDY" >/dev/null 2>&1 && CADDY_MSG=" + bounced ${CADDY}" || CADDY_MSG=" (caddy bounce FAILED)"
     fi
     notify "🔄 Niche Finder was DOWN ($REASON; gateway localhost=${LCODE}) — auto-restarted ${UNIT}${CADDY_MSG} (attempt $((TRIES + 1))/${MAXTRIES}). Verifying on the next check."
-    exit 1
+    exit 0  # heal action taken — not a unit failure
   fi
   log "self-heal: in cooldown ($((NOWS - LAST))s < ${COOLDOWN}s) — not restarting"
 fi
 [ "$PREV" != "down" ] && notify "🔴 Niche Finder DOWN — $URL: $REASON (gateway localhost=${LCODE}). Investigate."
-exit 1
+exit 0  # down recorded + alerted/healing; the timer re-checks shortly
