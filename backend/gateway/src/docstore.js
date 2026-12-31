@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { GatewayError } from './errors.js';
+import { encryptStore, decryptStore } from './wallet.js';
 
 const STORE_PATH = process.env.DOCS_STORE || path.join(process.cwd(), 'data', 'documents.json');
 const CAP_RE = /^op_[a-z0-9]{10,}$/;
@@ -14,11 +15,20 @@ const CAP_RE = /^op_[a-z0-9]{10,}$/;
 const MAX_DOCS_PER_USER = Number(process.env.MAX_DOCS_PER_USER || 300);
 const MAX_DOC_BYTES = Number(process.env.MAX_DOC_BYTES || 1000000);
 
+// Encrypt the whole store at rest (AES-256-GCM, the same WALLET_STORE_KEY envelope
+// the wallet store uses). Without the key we fall back to plaintext and warn; a
+// plaintext file written before a key was set is read and transparently
+// re-encrypted on the next write (NFE1 on read is decrypted; legacy JSON is not).
+const ENCRYPTED = (() => { try { return encryptStore('probe').startsWith('NFE1:'); } catch { return false; } })();
+if (!ENCRYPTED) console.warn('[docstore] WALLET_STORE_KEY not set — generated documents are NOT encrypted at rest.');
+function serialize() { const j = JSON.stringify(store); try { return ENCRYPTED ? encryptStore(j) : j; } catch { return j; } }
+function deserialize(raw) { return JSON.parse(raw.startsWith('NFE1:') ? decryptStore(raw) : raw); }
+
 let store = load();
 let timer = null;
 
 function load() {
-  try { return JSON.parse(fs.readFileSync(STORE_PATH, 'utf8')); }
+  try { return deserialize(fs.readFileSync(STORE_PATH, 'utf8')); }
   catch { return { docs: {} }; }
 }
 function persist() {
@@ -28,14 +38,14 @@ function persist() {
     try {
       fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
       const tmp = `${STORE_PATH}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(store));
+      fs.writeFileSync(tmp, serialize());
       fs.renameSync(tmp, STORE_PATH);
     } catch (err) { console.error('[docstore] persist failed:', err.message); }
   }, 50);
 }
 export function flush() {
   if (timer) { clearTimeout(timer); timer = null; }
-  try { fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true }); fs.writeFileSync(STORE_PATH, JSON.stringify(store)); } catch { /* best effort */ }
+  try { fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true }); fs.writeFileSync(STORE_PATH, serialize()); } catch { /* best effort */ }
 }
 
 function requireCap(user) {

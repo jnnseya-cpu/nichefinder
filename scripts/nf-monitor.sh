@@ -116,7 +116,9 @@ if [ "$SELF_HEAL" = "1" ] && command -v systemctl >/dev/null 2>&1; then
     notify "🔄 Niche Finder was DOWN ($REASON; gateway localhost=${LCODE}) — auto-restarted ${UNIT}${CADDY_MSG} (attempt $((TRIES + 1))/${MAXTRIES}). Verifying on the next check."
     exit 0  # heal action taken — not a unit failure
   fi
-  log "self-heal: in cooldown ($((NOWS - LAST))s < ${COOLDOWN}s) — not restarting"
+  log "self-heal: in cooldown ($((NOWS - LAST))s < ${COOLDOWN}s) — not restarting"; exit 0  # a heal fired recently; wait out the cooldown (not a failure to flag)
 fi
+# Reached only when self-heal is OFF (alert-only) or systemctl is unavailable:
+# nothing was done, so signal the outage non-zero for whoever invoked us.
 [ "$PREV" != "down" ] && notify "🔴 Niche Finder DOWN — $URL: $REASON (gateway localhost=${LCODE}). Investigate."
-exit 0  # down recorded + alerted/healing; the timer re-checks shortly
+exit 1

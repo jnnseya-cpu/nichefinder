@@ -7,16 +7,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { GatewayError } from './errors.js';
+import { encryptStore, decryptStore } from './wallet.js';
 
 const STORE_PATH = process.env.BUNDLES_STORE || path.join(process.cwd(), 'data', 'bundles.json');
 const CAP_RE = /^op_[a-z0-9]{10,}$/;
 const MAX_PER_COMPONENT = 50; // sanity cap so a credit can't accumulate unbounded
 
+// Encrypt the whole store at rest (AES-256-GCM, the wallet's WALLET_STORE_KEY
+// envelope). Without the key: plaintext + warn; a legacy plaintext file is read
+// and transparently re-encrypted on the next write.
+const ENCRYPTED = (() => { try { return encryptStore('probe').startsWith('NFE1:'); } catch { return false; } })();
+if (!ENCRYPTED) console.warn('[bundlestore] WALLET_STORE_KEY not set — prepaid bundle credits are NOT encrypted at rest.');
+function serialize() { const j = JSON.stringify(store); try { return ENCRYPTED ? encryptStore(j) : j; } catch { return j; } }
+function deserialize(raw) { return JSON.parse(raw.startsWith('NFE1:') ? decryptStore(raw) : raw); }
+
 let store = load();
 let timer = null;
 
 function load() {
-  try { return JSON.parse(fs.readFileSync(STORE_PATH, 'utf8')); }
+  try { return deserialize(fs.readFileSync(STORE_PATH, 'utf8')); }
   catch { return { credits: {} }; }
 }
 function persist() {
@@ -26,14 +35,14 @@ function persist() {
     try {
       fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
       const tmp = `${STORE_PATH}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(store));
+      fs.writeFileSync(tmp, serialize());
       fs.renameSync(tmp, STORE_PATH);
     } catch (err) { console.error('[bundlestore] persist failed:', err.message); }
   }, 50);
 }
 export function flushBundles() {
   if (timer) { clearTimeout(timer); timer = null; }
-  try { fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true }); fs.writeFileSync(STORE_PATH, JSON.stringify(store)); } catch { /* best effort */ }
+  try { fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true }); fs.writeFileSync(STORE_PATH, serialize()); } catch { /* best effort */ }
 }
 export function _resetBundles() { store = { credits: {} }; }
 

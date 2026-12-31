@@ -29,7 +29,11 @@ const hookSrv = http.createServer((req, res) => {
 });
 await new Promise((r) => hookSrv.listen(HOOK_PORT, r));
 
-const MENV = { NF_HEALTH_URL: HEALTH, NF_ALERT_WEBHOOK: HOOK, NF_MONITOR_STATE: STATE, NO_PROXY: '127.0.0.1,localhost', http_proxy: '', https_proxy: '', HTTP_PROXY: '', HTTPS_PROXY: '' };
+// NF_SELF_HEAL=0: this drill exercises the ALERTING watchdog (detect → alert →
+// de-dup → recover), not the self-heal restarter. In alert-only mode a DOWN tick
+// signals non-zero and never tries to restart a systemd unit that doesn't exist
+// in the test. (Self-heal's restart behaviour is covered by the exit-code contract.)
+const MENV = { NF_HEALTH_URL: HEALTH, NF_ALERT_WEBHOOK: HOOK, NF_MONITOR_STATE: STATE, NF_SELF_HEAL: '0', NO_PROXY: '127.0.0.1,localhost', http_proxy: '', https_proxy: '', HTTP_PROXY: '', HTTPS_PROXY: '' };
 // Run the monitor via async spawn (NOT execFileSync) so this process's event loop
 // stays free to answer the mock webhook POST while the monitor runs.
 const runMonitor = () => new Promise((resolve) => {

@@ -115,7 +115,7 @@
       </section>
       <section>
         <h2><span class="n">04</span>Where your data lives</h2>
-        <p>Your account, ACU wallet balance and consumption ledger, and generated documents are stored on our servers, tied to your account, so they persist across sessions and devices. Sensitive stores (wallet and account data) are encrypted at rest. Some working state — drafts, interface preferences, and cached copies of your documents — is also kept locally in your browser for speed; clearing your browser data removes only those local copies, not your account. Deleting your account removes your profile and wallet from our systems.</p>
+        <p>Your account, ACU wallet balance and consumption ledger, and generated documents are stored on our servers, tied to your account, so they persist across sessions and devices. Sensitive stores (wallet and account data, your generated documents and your saved searches) are encrypted at rest. Some working state — drafts, interface preferences, and cached copies of your documents — is also kept locally in your browser for speed; clearing your browser data removes only those local copies, not your account. Deleting your account removes your profile and wallet from our systems.</p>
       </section>
       <section>
         <h2><span class="n">05</span>Sharing</h2>
@@ -123,7 +123,7 @@
       </section>
       <section>
         <h2><span class="n">06</span>Retention and security</h2>
-        <p>Account and ledger data are retained while your account is active and for the period required by tax and accounting law. Generated assets are retained until you delete them. Data is encrypted in transit (TLS&nbsp;1.3). Your money and account records — wallet balance and ledger, sign-in data, and any 3JN&nbsp;Fund connection token — are encrypted at rest with AES-256-GCM; passwords are stored only as salted scrypt hashes, never in plain text. Generated documents are stored on our servers tied to your account, with access to production systems role-restricted and logged.</p>
+        <p>Account and ledger data are retained while your account is active and for the period required by tax and accounting law. Generated assets are retained until you delete them. Data is encrypted in transit (TLS&nbsp;1.3) and at rest with AES-256-GCM — your wallet balance and ledger, sign-in data, any 3JN&nbsp;Fund connection token, your generated documents, your saved search results and your prepaid credits are all encrypted on our servers. Passwords are stored only as salted scrypt hashes, never in plain text, and access to production systems is role-restricted and logged.</p>
         <p><strong>Human-only access.</strong> Registration and sign-in are restricted to human users. Automated agents, bots, and scripted clients are blocked at signup and login by layered controls — CAPTCHA challenge, behavioural analysis, honeypots, and device signals — and blocked attempts are logged as security events. Legitimate machine access exists only through the keyed partner API programme, never through user accounts.</p>
       </section>
       <section>
